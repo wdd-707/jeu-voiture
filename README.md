@@ -47,7 +47,7 @@ Les navigateurs se connectent directement entre eux (WebRTC). Le serveur public 
 | Occlusion ambiante, flou de vitesse, halo, tons ACES | `js/rendu.js` |
 | Forêt (rameaux dessinés feuille par feuille), herbe, rochers | `js/vegetation.js` |
 
-Quatre niveaux de qualité. Le réglage « Netteté » fixe la résolution minimale ; le pourcentage utilisé est affiché en haut à droite.
+Quatre niveaux de qualité, avec les mêmes effets, plus ou moins fins. Le réglage « Netteté » fixe la résolution minimale ; le pourcentage utilisé est affiché en haut à droite.
 
 ## Physique des chocs
 

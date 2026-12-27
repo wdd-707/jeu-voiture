@@ -50,6 +50,11 @@ Object.assign(THREE.ShaderChunk, {
   #endif`
 });
 
+// Ombre éteinte (ciel couvert) : on ne lit même pas l'image d'ombre.
+THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fragment.replace(/(float getShadow\(\s*sampler2D(?:Shadow)? shadowMap[^{]*\{)/g, "$1\n if (shadowIntensity < 0.01) return 1.0;\n");
+// Les pièces de la voiture écrivent 0 dans le canal alpha : le flou de vitesse sait ainsi où elle est.
+THREE.ShaderChunk.dithering_fragment += "\n#ifdef MASQUE_AUTO\n gl_FragColor.a = 0.0;\n#endif\n";
+
 const Atmosphere = (() => {
   const SOMMETS_PLEIN = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 

@@ -1,6 +1,7 @@
 // Tous les nombres à ajuster sont ici. Unités : mètres, secondes, radians.
 const REGLAGES = {
   nom: "Grand Virage",
+  version: 6, // affichée en haut à droite : permet de vérifier que le navigateur a bien la dernière
   adresse: "https://wdd-707.github.io/jeu-voiture/", // utilisée pour les liens d'invitation
 
   monde: {
@@ -31,10 +32,11 @@ const REGLAGES = {
 
   // Chaque niveau de qualité : plus c'est haut, plus la carte graphique travaille.
   qualite: {
-    bas:    { pluie: 3500, densite: 1.0, msaa: 0, ombre: 1024, reflet: 0.3,  herbe: 0,     arbres: 35,  loin: 120,  ao: false, flou: 0, halo: 4, details: 0 },
-    moyen:  { pluie: 8000, densite: 1.5, msaa: 0, ombre: 1536, reflet: 0.5, herbe: 7500,  arbres: 50,  loin: 230,  ao: false, flou: 5, halo: 5, details: 1 },
-    eleve:  { pluie: 13000, densite: 2.0, msaa: 4, ombre: 2048, reflet: 0.65, herbe: 14000, arbres: 90,  loin: 300, ao: true,  flou: 8, halo: 6, details: 1 },
-    ultra:  { pluie: 20000, densite: 2.0, msaa: 4, ombre: 4096, reflet: 0.75, herbe: 30000, arbres: 130, loin: 420, ao: true,  flou: 12, halo: 6, details: 1 }
+    // Tous les niveaux ont tous les effets (reflets, relief, pluie, flou, vernis) : ils changent seulement de finesse.
+    bas:    { pluie: 5000,  densite: 1.0, msaa: 0, ombre: 1024, reflet: 0.35, herbe: 4000,  arbres: 38,  loin: 210, ao: false, flou: 4,  halo: 4, details: 1 },
+    moyen:  { pluie: 8000,  densite: 1.5, msaa: 0, ombre: 1536, reflet: 0.5,  herbe: 7500,  arbres: 50,  loin: 240, ao: false, flou: 5,  halo: 5, details: 1 },
+    eleve:  { pluie: 13000, densite: 2.0, msaa: 4, ombre: 2048, reflet: 0.65, herbe: 14000, arbres: 80,  loin: 320, ao: true,  flou: 8,  halo: 6, details: 1 },
+    ultra:  { pluie: 20000, densite: 2.0, msaa: 4, ombre: 4096, reflet: 0.8,  herbe: 30000, arbres: 120, loin: 450, ao: true,  flou: 12, halo: 6, details: 1 }
   },
   images: { mini: 29, confort: 40 }, // sous « mini » images/s la résolution baisse ; au-dessus de « confort » elle remonte
   nettete: { fluide: 0.6, auto: 0.8, max: 1 }, // résolution minimale selon le réglage choisi (1 = tous les pixels de l'écran)

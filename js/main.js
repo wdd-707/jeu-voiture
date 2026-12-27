@@ -9,7 +9,7 @@
     if (matchMedia("(pointer: coarse)").matches) return "bas";
     try { const g = document.createElement("canvas").getContext("webgl2"), e = g.getExtension("WEBGL_debug_renderer_info"), n = String(g.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : g.RENDERER)); g.getExtension("WEBGL_lose_context")?.loseContext(); return /RTX|GTX|Radeon (RX|Pro)|Apple M|Arc/i.test(n) ? "eleve" : /swiftshader|llvmpipe|basic render/i.test(n) ? "bas" : "moyen"; } catch { return "moyen"; }
   }
-  const voulue = params.get("qualite") || stock.lire("qualite", "auto"), nomQ = REGLAGES.qualite[voulue] ? voulue : deviner(), q = REGLAGES.qualite[nomQ];
+  const voulue = params.get("qualite") || stock.lire("qualite2", "auto"), nomQ = REGLAGES.qualite[voulue] ? voulue : deviner(), q = REGLAGES.qualite[nomQ];
 
   let rendu; const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(55, 1, 0.4, 9000);
   async function etape(t, a, f) { $("etape").textContent = t; $("avance").style.width = a + "%"; await souffler(); await souffler(); return f(); }
@@ -23,7 +23,7 @@
   ciel.soleil.shadow.mapSize.set(q.ombre, q.ombre);
   await etape("Construction du paysage", 60, () => { Terrain.creerMasque(plantes.filter(o => o.h > 0)); scene.add(Terrain.maillageTerrain(Terrain.materiauSol(tex, q.details))); scene.add(Terrain.maillageRoute(Terrain.materiauRoute(tex, q.details, rendu.reflet))); if (q.reflet) scene.add(Terrain.maillageReflet()); });
   await etape("Arbres, rochers et herbe", 72, () => { Vegetation.creer(rendu.r, scene, tex, q); Decor.creer(scene); });
-  const effets = new Effets(scene, tex, q), son = new Son(), avance = nomQ !== "bas"; Interface.dessinerFond();
+  const effets = new Effets(scene, tex, q), son = new Son(), avance = true; Interface.dessinerFond();
   await etape("Lumière et reflets", 84, () => { for (const s of [18, 1755]) { const p = Piste.point(s), l = new THREE.Vector3(p.x, p.y + 1.6, p.z); camera.position.copy(l); Vegetation.suivre(camera, 0); ciel.suivre(p.x, p.y, p.z); scene.updateMatrixWorld(true); ciel.photographier(l); } });
 
   // ---------- État de la partie ----------
@@ -50,10 +50,10 @@
   // ---------- Menus ----------
   const nIA = choix("nbIA", [0, 1, 2, 3, 4].map(n => [n, n]), stock.lire("ia", 4), v => stock.ecrire("ia", v)), nTours = choix("nbTours", [1, 2, 3, 5].map(n => [n, n]), REGLAGES.course.tours), niveau = choix("niveau", [[.84, "Facile"], [.93, "Moyen"], [1.01, "Difficile"]], stock.lire("niveau", .93), v => stock.ecrire("niveau", v));
   const nIAamis = choix("nbIAamis", [0, 1, 2, 3].map(n => [n, n]), 0, () => majSalon()), nToursAmis = choix("nbToursAmis", [1, 2, 3, 5].map(n => [n, n]), 2);
-  choix("qualite", [["auto", "Auto"], ["bas", "Bas"], ["moyen", "Moyen"], ["eleve", "Élevé"], ["ultra", "Ultra"]], voulue, v => { stock.ecrire("qualite", v); if (!reseau.pair) location.href = location.pathname + (location.protocol === "file:" ? "" : location.search.replace(/[?&]qualite=\w+/, "")); });
+  choix("qualite", [["auto", "Auto"], ["bas", "Bas"], ["moyen", "Moyen"], ["eleve", "Élevé"], ["ultra", "Ultra"]], voulue, v => { stock.ecrire("qualite2", v); if (!reseau.pair) location.href = location.pathname + (location.protocol === "file:" ? "" : location.search.replace(/[?&]qualite=\w+/, "")); });
   const nettete = stock.lire("nettete", "auto"); rendu.regler(nettete); choix("nettete", [["fluide", "Fluidité"], ["auto", "Auto"], ["max", "Maximum"]], nettete, v => { stock.ecrire("nettete", v); rendu.regler(v); });
   rendu.flou = stock.lire("flou", true); choix("flou", [[true, "Oui"], [false, "Non"]], rendu.flou, v => { rendu.flou = v; stock.ecrire("flou", v); });
-  $("noteQualite").textContent = `Niveau utilisé : ${{ bas: "bas", moyen: "moyen", eleve: "élevé", ultra: "ultra" }[nomQ]}. Changer recharge la page. La résolution s'adapte toute seule pour rester fluide.`;
+  $("noteQualite").textContent = `Niveau utilisé : ${{ bas: "bas", moyen: "moyen", eleve: "élevé", ultra: "ultra" }[nomQ]}. Tous les niveaux ont les mêmes effets, plus ou moins fins. Changer recharge la page. La résolution s'adapte toute seule pour rester fluide.`;
   const prises = () => reseau.pair ? gens.map(g => g.couleur) : [profil.couleur];
   const ia = (n, base = 10) => Array.from({ length: n }, (_, i) => ({ id: base + i, nom: NOMS_IA[i], modele: (profil.modele + i + 1) % 3, couleur: [1, 7, 5, 4, 6, 3, 2, 0].filter(c => !prises().includes(c))[i], type: "ia", niveau: niveau.valeur * (1 - i * .012) }));
   const solo = () => demarrer({ mode: "course", tours: nTours.valeur, voitures: [...ia(nIA.valeur), { id: 0, ...profil, type: "moi" }] });
@@ -180,7 +180,7 @@
   }
   function image(t) {
     if (!manuel) requestAnimationFrame(image); const dt = Math.min(.1, Math.max(0, (t - avant) / 1000)); avant = t; if (manuel) return; dessiner(avancer(dt)); nImages++;
-    if (t - depuis > 1000) { const ips = nImages * 1000 / (t - depuis); $("ips").textContent = `${Math.round(ips)} images/s · netteté ${Math.round(rendu.echelle * 100)} %`; if (!document.hidden && t - depuis < 2500) {
+    if (t - depuis > 1000) { const ips = nImages * 1000 / (t - depuis); $("ips").textContent = `${Math.round(ips)} images/s · netteté ${Math.round(rendu.echelle * 100)} % · ${{ bas: "bas", moyen: "moyen", eleve: "élevé", ultra: "ultra" }[nomQ]} · v${REGLAGES.version}`; if (!document.hidden && t - depuis < 2500) {
         rendu.surveiller(ips); lenteur = ips < 27 && rendu.echelle <= rendu.mini + .01 ? lenteur + 1 : 0;
         if (lenteur === 6 && voulue === "auto" && nomQ !== "bas") message("Le jeu est lent ici : tu peux choisir Netteté > Fluidité dans les réglages", 5);
       } nImages = 0; depuis = t; }

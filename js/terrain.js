@@ -92,8 +92,8 @@ const Terrain = (() => {
         vec4 gt = texture2D(taches, P / 78.0); float g1 = gt.r, g2 = gt.g, e2 = texture2D(taches, vMonde.xz / 700.0 + vMonde.y / 900.0).r;
         float pente0 = 1.0 - N0.y, base = mq.r + (g1 - 0.45) * 0.5;
         // On ne lit que les matières réellement visibles à cet endroit.
-        bool vert = base < 0.83, ocre = base > 0.17, roc = pente0 > 0.09;
-        vec4 a = vec4(0.3), b = a, c = a, e = a;
+        bool net = loin < mix(6000.0, 430.0, fogNear), vert = base < 0.83 && net, ocre = base > 0.17 && net, roc = pente0 > 0.09 && net;
+        vec4 a = vec4(0.30, 0.34, 0.17, 0.4), b = vec4(0.32, 0.28, 0.20, 0.4), c = vec4(0.66, 0.54, 0.41, 0.4), e = vec4(0.45, 0.42, 0.38, 0.4);
         if (vert) { a = textureGrad(cHerbe, uh, dx / 5.0, dy / 5.0); b = textureGrad(cForet, uf, dx / 4.3, dy / 4.3); }
         if (ocre) c = textureGrad(cSable, us, dx / 6.5, dy / 6.5);
         if (roc) { e = textureGrad(cRoche, ur, rx, ry); e.rgb = mix(e.rgb, textureGrad(cRoche, ur / 7.3, rx / 7.3, ry / 7.3).rgb, 0.45); }
@@ -215,7 +215,7 @@ const Terrain = (() => {
         float alt = smoothstep(-0.06, 0.06, sin(q * 3.14159 / 1.5));
         col = mix(col, mix(vec3(0.42, 0.030, 0.018), vec3(0.62, 0.60, 0.56), alt) * (0.65 + 0.45 * t.a), vib);
         // Bas-côté : terre ou sable qui mord sur l'asphalte
-        vec4 ts = texture2D(cSab, P / 6.5), tf = texture2D(cFor, P / 4.3);
+        vec2 pdx = dFdx(P), pdy = dFdy(P); vec4 ts = vec4(0.6, 0.5, 0.38, 0.4), tf = vec4(0.32, 0.28, 0.2, 0.4); if (sec > 0.02) ts = textureGrad(cSab, P / 6.5, pdx / 6.5, pdy / 6.5); if (ad > 5.0) tf = textureGrad(cFor, P / 4.3, pdx / 4.3, pdy / 4.3); // bas-côté : lu seulement au bord
         vec3 bas = mix(tf.rgb * tf.rgb * vec3(1.25, 1.15, 1.0) + 0.008, ts.rgb * ts.rgb, sec);
         float mord = smoothstep(-0.25, 0.25, ad - mix(6.95, 6.6, sec) + (tf.a - 0.5) * 1.5 + (usure - 0.5) * 1.0) * (1.0 - vib);
         float voile = sec * smoothstep(0.70, 1.0, plaq * 0.8 + ad * 0.075) * 0.6;
@@ -255,7 +255,7 @@ const Terrain = (() => {
             if (eau * portee > 0.01) {
               vec4 pr = matReflet * vec4(vMonde, 1.0); vec2 ur = pr.xy / pr.w + rel * mix(0.022, 0.004, flaque) + onde * 0.022; vec3 vrai = texture2D(imageReflet, ur).rgb;
               if (flaque < 0.9) { // sur l'asphalte simplement mouillé, le reflet s'étire vers le bas, comme en vrai
-                float et = 1.0 - flaque; vec3 so = vrai * 1.2; for (int k = 1; k < 5; k++) { float o = float(k) * 0.017 * et; so += min(texture2D(imageReflet, ur + vec2(rel.y * 0.01, o)).rgb, 6.0) + min(texture2D(imageReflet, ur - vec2(rel.x * 0.01, o)).rgb, 6.0); } vrai = so / 9.2; }
+                float et = 1.0 - flaque; vec3 so = vrai * 1.2; for (int k = 1; k < 4; k++) { float o = float(k) * 0.022 * et; so += min(texture2D(imageReflet, ur + vec2(rel.y * 0.01, o)).rgb, 6.0) + min(texture2D(imageReflet, ur - vec2(rel.x * 0.01, o)).rgb, 6.0); } vrai = so / 7.2; }
               im = mix(im, vrai, portee * smoothstep(0.0, 0.10, ur.y) * step(ur.y, 1.0));
             }
           #endif

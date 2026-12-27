@@ -278,6 +278,7 @@ const ModeleVoiture = (() => {
     }
     const sol = new THREE.Mesh(new THREE.PlaneGeometry(2.84, 5.3).rotateX(-Math.PI / 2), partages.sol); sol.position.y = 0.035; groupe.add(sol);
     groupe.traverse(o => { if (o.isMesh && o !== sol && !flammes.includes(o)) { o.castShadow = true; o.receiveShadow = true; } if (o !== sol) o.layers.enable(1); }); corps.castShadow = false; corps.layers.set(0); ombre.layers.set(0); ombre.receiveShadow = false; miroir.layers.set(1); miroir.castShadow = false;
+    groupe.traverse(o => { if (o.isMesh && o.material && !o.material.isShaderMaterial && !(o.material.defines && o.material.defines.MASQUE_AUTO)) { o.material.defines = { ...o.material.defines, MASQUE_AUTO: 1 }; o.material.needsUpdate = true; } });
     let angle = 0;
     // e : { x, y, z, cap, tangage, roulis, inclinaison, plongee, braquage, vitesse, frein, turbo }
     function poser(e, dt, temps, camera) {
