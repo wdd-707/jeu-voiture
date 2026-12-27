@@ -135,7 +135,8 @@ const Atmosphere = (() => {
     }
     // Le temps change selon l'endroit : soleil dans le désert, pluie et brume en forêt.
     const chaud = new THREE.Color(0xffd9ac), froid = new THREE.Color(0xb9c8d6), forcee = { v: null };
-    function appliquer(m) { METEO.value = scene.fog.near = m; soleil.intensity = melange(9.5, 1.25, m); soleil.color.copy(chaud).lerp(froid, m); }
+    function appliquer(m) { METEO.value = scene.fog.near = m; soleil.intensity = melange(9.5, 1.25, m); soleil.color.copy(chaud).lerp(froid, m); // sous un ciel couvert il n'y a pas d'ombre nette : on ne la calcule plus
+      soleil.shadow.intensity = 1 - lisse(.55, .95, m); soleil.shadow.autoUpdate = m < .95; }
     function regler(desert, dt, temps, immediat) {
       const but = forcee.v ?? 1 - lisse(.30, .72, desert), k = immediat ? 1 : 1 - Math.exp(-dt * .55); appliquer(Math.abs(but - METEO.value) < .002 ? but : METEO.value + (but - METEO.value) * k); HORLOGE.value = scene.fog.far = temps % 1000;
       if (photos.length > 1) scene.environment = photos[METEO.value > .5 ? 1 : 0]; scene.environmentIntensity = METEO.value > .5 ? 1.15 : melange(1, .45, METEO.value * 2);

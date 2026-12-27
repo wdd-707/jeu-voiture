@@ -43,8 +43,9 @@ Les navigateurs se connectent directement entre eux (WebRTC). Le serveur public 
 | Route mouillée et reflet plan | `js/terrain.js`, `js/rendu.js` |
 | Brume volumétrique, ciel, soleil bas et ombres douces | `js/atmosphere.js` |
 | Carrosserie courbe, vernis, phares | `js/modele-voiture.js` |
+| Poussière, embruns, pluie et impacts au sol | `js/effets.js` |
 | Occlusion ambiante, flou de vitesse, halo, tons ACES | `js/rendu.js` |
-| Forêt, herbe, rochers | `js/vegetation.js` |
+| Forêt (rameaux dessinés feuille par feuille), herbe, rochers | `js/vegetation.js` |
 
 Quatre niveaux de qualité. Le réglage « Netteté » fixe la résolution minimale ; le pourcentage utilisé est affiché en haut à droite.
 

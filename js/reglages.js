@@ -31,10 +31,10 @@ const REGLAGES = {
 
   // Chaque niveau de qualité : plus c'est haut, plus la carte graphique travaille.
   qualite: {
-    bas:    { densite: 1.0, msaa: 0, ombre: 1024, reflet: 0,    herbe: 0,     arbres: 35,  loin: 120,  ao: false, flou: 0, halo: 4, details: 0 },
-    moyen:  { densite: 1.5, msaa: 0, ombre: 1536, reflet: 0.33, herbe: 7500,  arbres: 60,  loin: 230,  ao: false, flou: 5, halo: 5, details: 1 },
-    eleve:  { densite: 2.0, msaa: 4, ombre: 2048, reflet: 0.5, herbe: 14000, arbres: 90,  loin: 300, ao: true,  flou: 8, halo: 6, details: 1 },
-    ultra:  { densite: 2.0, msaa: 4, ombre: 4096, reflet: 0.75, herbe: 30000, arbres: 130, loin: 420, ao: true,  flou: 12, halo: 6, details: 1 }
+    bas:    { pluie: 3500, densite: 1.0, msaa: 0, ombre: 1024, reflet: 0.3,  herbe: 0,     arbres: 35,  loin: 120,  ao: false, flou: 0, halo: 4, details: 0 },
+    moyen:  { pluie: 8000, densite: 1.5, msaa: 0, ombre: 1536, reflet: 0.5, herbe: 7500,  arbres: 50,  loin: 230,  ao: false, flou: 5, halo: 5, details: 1 },
+    eleve:  { pluie: 13000, densite: 2.0, msaa: 4, ombre: 2048, reflet: 0.65, herbe: 14000, arbres: 90,  loin: 300, ao: true,  flou: 8, halo: 6, details: 1 },
+    ultra:  { pluie: 20000, densite: 2.0, msaa: 4, ombre: 4096, reflet: 0.75, herbe: 30000, arbres: 130, loin: 420, ao: true,  flou: 12, halo: 6, details: 1 }
   },
   images: { mini: 29, confort: 40 }, // sous « mini » images/s la résolution baisse ; au-dessus de « confort » elle remonte
   nettete: { fluide: 0.6, auto: 0.8, max: 1 }, // résolution minimale selon le réglage choisi (1 = tous les pixels de l'écran)

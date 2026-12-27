@@ -3,7 +3,7 @@
 const Vegetation = (() => {
   const objets = []; // tout ce qui a une position : { type, x, y, z, e (échelle), a (angle), r (rayon de choc), h }
   const cases = new Map(), CASE = 16, cle = (x, z) => Math.floor(x / CASE) * 10007 + Math.floor(z / CASE);
-  const TYPES = ["sapin", "sapin2", "feuillu", "feuillu2", "cactus", "buisson", "rocher", "rocher2"];
+  const TYPES = ["sapin", "sapin2", "feuillu", "feuillu2", "cactus", "buisson", "arbuste", "rocher", "rocher2"];
 
   function placer() {
     const al = Bruit.alea(REGLAGES.monde.graine * 991), D = REGLAGES.monde.demi - 6;
@@ -17,10 +17,10 @@ const Vegetation = (() => {
         const dens = lisse(-0.22, 0.20, Bruit.fbm(x / 120, z / 120, 3, 88)) * (1 - des * 1.7);
         if (c < dens * 0.66 + 0.03) {
           const sap = Bruit.valeur(x / 150, z / 150, 99) > -0.15 ? 0.86 : 0.22;
-          if (k < sap) ajouter(e < 0.5 ? "sapin" : "sapin2", x, z, 0.7 + e * 0.75, 0.42, 13 * (0.7 + e * 0.75));
-          else ajouter(e < 0.5 ? "feuillu" : "feuillu2", x, z, 0.75 + e * 0.55, 0.42, 9.5 * (0.75 + e * 0.55));
+          if (k < sap) ajouter(al() < 0.55 ? "sapin" : "sapin2", x, z, 0.7 + e * 0.75, 0.42, 14 * (0.7 + e * 0.75));
+          else ajouter(al() < 0.55 ? "feuillu" : "feuillu2", x, z, 0.75 + e * 0.55, 0.42, 10 * (0.75 + e * 0.55));
         } else if (c > 0.985) ajouter("rocher", x, z, 0.6 + e * 1.1, 1.0 * (0.6 + e * 1.1), 0);
-        else if (c > 0.93) ajouter("buisson", x, z, 0.6 + e * 0.5, 0, 0);
+        else if (c > 0.80 && dens > .12) ajouter("arbuste", x, z, 0.65 + e * 0.9, 0, 0); else if (c > .95) ajouter("arbuste", x, z, .6 + e * .5, 0, 0);
       } else {
         if (c < 0.016) ajouter("cactus", x, z, 0.75 + e * 0.6, 0.38, 0, 420);
         else if (c < 0.12) ajouter("buisson", x, z, 0.5 + e * 0.6, 0, 0);
@@ -54,28 +54,33 @@ const Vegetation = (() => {
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
   }
   const al = Bruit.alea(4242);
-  const imageSapin = () => toile(256, 512, (g, l, h) => {
-    const brin = (x0, y0, x1, y1, n, t) => {
-      g.strokeStyle = "#4a3523"; g.lineWidth = 3; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
-      const dx = x1 - x0, dy = y1 - y0, L = Math.hypot(dx, dy);
-      for (let i = 0; i < n; i++) for (const c of [-1, 1]) {
-        const k = i / n, a = Math.atan2(dy, dx) + c * (0.65 + al() * 0.4), q = t * (0.75 + al() * 0.45) * (1 - k * 0.35), v = al();
-        g.strokeStyle = `hsl(${88 + v * 34},${26 + v * 16}%,${13 + v * 17}%)`; g.lineWidth = 3 + al() * 1.6;
-        g.beginPath(); g.moveTo(x0 + dx * k, y0 + dy * k); g.lineTo(x0 + dx * k + Math.cos(a) * q, y0 + dy * k + Math.sin(a) * q); g.stroke();
-      }
+  // Sapin : à gauche un rameau vu du dessus, à droite le rideau d'aiguilles qui pend sous la branche.
+  const imageSapin = () => toile(1024, 1024, (g, l, h) => {
+    const aig = (x, y, a, L, v) => { g.strokeStyle = `hsl(${104 + v * 30},${15 + v * 11}%,${15 + v * 19}%)`; g.lineWidth = 2.1 + v * .9; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * L, y + Math.sin(a) * L); g.stroke(); };
+    const brin = (x0, y0, a, L, long, courbe, clair) => { // petite tige garnie d'aiguilles serrées, plus claires au bout
+      let x = x0, y = y0; const n = Math.round(L / 3.1); for (let i = 0; i < n; i++) { const t = i / n; a += courbe / n; const X = x + Math.cos(a) * 3.1, Y = y + Math.sin(a) * 3.1; g.strokeStyle = "#3b2a1c"; g.lineWidth = 3.4 * (1 - t) + 1; g.beginPath(); g.moveTo(x, y); g.lineTo(X, Y); g.stroke(); x = X; y = Y;
+        for (const c of [-1, 1]) for (let q = 0; q < 2; q++) aig(x, y, a + c * (.55 + al() * .55), long * (.75 + al() * .45) * (1 - t * .45), borner(al() * .55 + t * .35 * clair, 0, 1)); }
     };
-    for (let i = 0; i < 17; i++) { const y = h * (0.97 - i * 0.053), r = (1 - i / 19) * l * 0.47 * (0.8 + al() * 0.2); for (const c of [-1, 1]) brin(l / 2, y, l / 2 + c * r, y - r * 0.75, 30, 21); }
-    brin(l / 2, h, l / 2, 6, 110, 20);
+    const W = l / 2, cx = W / 2; // rameau
+    for (let i = 0; i < 21; i++) { const t = i / 21, y = h * (.985 - t * .90), R = W * .47 * Math.pow(1 - t, .62) * (.72 + al() * .34) + 14; for (const c of [-1, 1]) { const a = -Math.PI / 2 + c * (1.02 - t * .30 + (al() - .5) * .22); brin(cx, y, a, R, 19, -c * .35, 1); if (R > 90) for (const f of [.42, .70]) { const X = cx + Math.cos(a) * R * f, Y = y + Math.sin(a) * R * f; for (const e of [-1, 1]) brin(X, Y, a + e * .75, R * .30, 16, 0, 1); } } }
+    brin(cx, h, -Math.PI / 2, h * .97, 20, 0, 1);
+    g.save(); g.beginPath(); g.rect(W + 4, 0, W - 4, h); g.clip(); // rideau
+    for (let i = 0; i < 27; i++) { const x = W + 14 + (i + al() * .8) / 27 * (W - 28), t = Math.abs((x - W) / W - .32), L = h * (.80 - t * .75) * (.55 + al() * .5); brin(x, 6, Math.PI / 2 + (al() - .5) * .30, L, 17, (al() - .5) * .3, .8); if (L > 160) for (const f of [.3, .55]) brin(x, 6 + L * f, Math.PI / 2 + (al() < .5 ? -1 : 1) * .55, L * .32, 15, 0, 1); }
+    g.restore(); g.strokeStyle = "#33251a"; g.lineWidth = 9; g.beginPath(); g.moveTo(W + 6, 8); g.lineTo(l - 40, 8); g.stroke();
   });
-  const imageFeuilles = () => toile(512, 512, (g, l) => {
-    g.strokeStyle = "#3c2d1f";
-    for (let i = 0; i < 16; i++) { const a = al() * 6.28, r = l * (0.2 + al() * 0.22); g.lineWidth = 2 + al() * 2; g.beginPath(); g.moveTo(l / 2, l / 2); g.quadraticCurveTo(l / 2 + Math.cos(a) * r * 0.5 + 12, l / 2 + Math.sin(a) * r * 0.5, l / 2 + Math.cos(a) * r, l / 2 + Math.sin(a) * r); g.stroke(); }
-    for (let i = 0; i < 620; i++) {
-      const a = al() * 6.28, r = Math.sqrt(al()) * l * 0.44, v = i / 620 * 0.7 + al() * 0.3;
-      g.save(); g.translate(l / 2 + Math.cos(a) * r, l / 2 + Math.sin(a) * r); g.rotate(al() * 6.28);
-      g.fillStyle = `hsl(${70 + al() * 32},${34 + v * 18}%,${12 + v * 23}%)`; g.beginPath(); g.ellipse(0, 0, 11 + al() * 5, 5.5 + al() * 2.5, 0, 0, 6.3); g.fill();
-      g.strokeStyle = "rgba(190,200,120,.25)"; g.lineWidth = 1; g.beginPath(); g.moveTo(-11, 0); g.lineTo(11, 0); g.stroke(); g.restore();
-    }
+  // Feuillus : deux rameaux ramifiés, avec de vraies feuilles pointues à deux tons, réparties le long des tiges.
+  const imageFeuilles = () => toile(1024, 1024, (g, l, h) => {
+    const feuille = (x, y, a, L, v) => {
+      const H = 78 + v * 14 + (al() - .5) * 14, S = 22 + v * 13, li = 14 + v * 19; g.save(); g.translate(x, y); g.rotate(a);
+      for (const c of [-1, 1]) { g.fillStyle = `hsl(${H},${S}%,${li + c * 2.6}%)`; g.beginPath(); g.moveTo(0, 0); g.bezierCurveTo(L * .22, c * L * .40, L * .66, c * L * .34, L, 0); g.closePath(); g.fill(); }
+      g.strokeStyle = `hsla(${H - 6},30%,${li + 13}%,.55)`; g.lineWidth = 1.1; g.beginPath(); g.moveTo(0, 0); g.lineTo(L * .92, 0); g.stroke(); g.restore();
+    };
+    for (const m of [0, 1]) { const W = l / 2, cx = W * (m + .5), F = [];
+      const tige = (x, y, a, L, ep, niv) => { const n = Math.max(3, Math.round(L / 34)), k = (al() - .5) * .8; for (let i = 0; i < n; i++) { const t = i / n; a += k / n + (al() - .5) * .14; const X = x + Math.cos(a) * L / n, Y = y + Math.sin(a) * L / n; g.strokeStyle = "#3d2f22"; g.lineWidth = Math.max(1, ep * (1 - t * .7)); g.beginPath(); g.moveTo(x, y); g.lineTo(X, Y); g.stroke(); x = X; y = Y;
+          if (niv < 2 && i > 0 && al() < (niv ? .20 : .72)) tige(x, y, a + (i % 2 ? 1 : -1) * (.55 + al() * .45), L * (niv ? .34 : .28) * (1.25 - t * .6), ep * .5, niv + 1);
+          if (niv > 0 || t > .45) for (const c of [-1, 1]) if (al() < .86) F.push([x, y, a + c * (.55 + al() * .75)]); } F.push([x, y, a]); };
+      g.save(); g.beginPath(); g.rect(W * m + 3, 0, W - 6, h); g.clip(); tige(cx, h - 2, -Math.PI / 2, h * .80, 10, 0); tige(cx, h * .84, -Math.PI / 2 - .72, h * .22, 6, 1); tige(cx, h * .78, -Math.PI / 2 + .72, h * .22, 6, 1);
+      F.sort(() => al() - .5); F.forEach(([x, y, a], i) => { const ex = x + Math.cos(a) * 60, ey = y + Math.sin(a) * 60; if (ex < W * m + 14 || ex > W * (m + 1) - 14 || ey < 10 || al() < .18) return; feuille(x, y, a, 44 + al() * 22, i / F.length * .60 + al() * .40); }); g.restore(); }
   });
   const imageBuisson = () => toile(256, 256, (g, l) => {
     for (let i = 0; i < 150; i++) {
@@ -91,20 +96,20 @@ const Vegetation = (() => {
   // Pour alléger avec la distance sans que ça se voie, une carte sur deux rétrécit pendant que l'autre s'élargit :
   // « ancre » est le point vers lequel la carte se contracte, « garde » son agrandissement (0 = elle disparaît).
   function cartes(liste, simple = false) {
-    const p = [], n = [], u = [], ind = [], an = [], ga = [], v = new THREE.Vector3(), k = new THREE.Vector3();
+    const p = [], n = [], u = [], ind = [], an = [], ga = [], co = [], v = new THREE.Vector3(), k = new THREE.Vector3();
     for (const [rang, c] of liste.entries()) {
-      const garde = rang % 2 ? 0 : (c.boule ? 1.42 : 1.95); if (simple && !garde) continue;
-      const b = p.length / 3, m = simple ? 1 : 2;
+      const garde = rang % 2 ? 0 : (c.boule ? 1.40 : c.rideau ? 1.55 : 1.62); if (simple && !garde) continue;
+      const b = p.length / 3, m = simple ? 1 : c.plis || 2, z = c.zone || [0, 1], tn = c.ton || [1, 1, 1];
       for (let j = 0; j <= m; j++) for (let i = 0; i <= 1; i++) {
         const t = j / m; v.copy(c.o).addScaledVector(c.v, t).addScaledVector(c.u, i - 0.5); v.y -= c.chute * t * t;
         if (c.boule) k.copy(c.o).addScaledVector(c.v, 0.5); else { k.copy(c.o).addScaledVector(c.v, t); k.y -= c.chute * t * t; }
         an.push(k.x, k.y, k.z); ga.push(garde); if (simple) v.sub(k).multiplyScalar(garde).add(k);
-        p.push(v.x, v.y, v.z); u.push(i, t);
+        p.push(v.x, v.y, v.z); u.push(z[0] + (z[1] - z[0]) * i, c.envers ? 1 - t : t); { const o = c.ombre ? melange(c.ombre[0], c.ombre[1], t) : 1; co.push(tn[0] * o, tn[1] * o, tn[2] * o); }
         const q = c.n ? c.n(v) : v; n.push(q.x, q.y, q.z);
       }
       for (let j = 0; j < m; j++) { const a = b + j * 2; ind.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
     }
-    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(n, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(u, 2)); if (!simple) { g.setAttribute("ancre", new THREE.Float32BufferAttribute(an, 3)); g.setAttribute("garde", new THREE.Float32BufferAttribute(ga, 1)); } g.setIndex(ind); return g;
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(n, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(u, 2)); g.setAttribute("color", new THREE.Float32BufferAttribute(co, 3)); if (!simple) { g.setAttribute("ancre", new THREE.Float32BufferAttribute(an, 3)); g.setAttribute("garde", new THREE.Float32BufferAttribute(ga, 1)); } g.setIndex(ind); return g;
   }
   function tronc(h, r0, r1, courbe = 0, cotes = 9, etages = 6) {
     const g = new THREE.CylinderGeometry(r1, r0, h, cotes, etages, true).translate(0, h / 2, 0), p = g.attributes.position, u = g.attributes.uv;
@@ -112,30 +117,42 @@ const Vegetation = (() => {
     g.computeVertexNormals(); return g;
   }
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
-  function sapin(g0, H, large) {
-    const a = Bruit.alea(g0), L = [], E = 17;
+  // Un tronçon de branche courbe et effilée, entre deux points.
+  function branche(a, b, r0, r1, bosse, cotes = 6) { const c = new THREE.QuadraticBezierCurve3(a, a.clone().lerp(b, .5).add(bosse), b), g = new THREE.TubeGeometry(c, 5, 1, cotes, false), p = g.attributes.position, q = new THREE.Vector3(); for (let i = 0; i < p.count; i++) { const t = Math.floor(i / (cotes + 1)) / 5; c.getPoint(t, q); const R = melange(r0, r1, t); p.setXYZ(i, q.x + (p.getX(i) - q.x) * R, q.y + (p.getY(i) - q.y) * R, q.z + (p.getZ(i) - q.z) * R); } return { g, c }; }
+  function sapin(g0, H, large, clairseme = 0) {
+    const a = Bruit.alea(g0), L = [], E = 21, bois = [tronc(H * .96, .27, .03)];
     for (let e = 0; e < E; e++) {
-      const t = e / E, y = H * (0.13 + 0.80 * t), r = large * Math.pow(1 - t, 0.8) * (0.85 + a() * 0.3) + 0.35, n = t < 0.7 ? 8 : 6;
+      const t = (e + a() * .5) / E, y = H * (.10 + .84 * t), prof = Math.pow(1 - t, .82) * (.90 + .18 * Math.sin(e * 2.1 + g0)), n = t < .35 ? 7 : t < .75 ? 6 : 5;
       for (let k = 0; k < n; k++) {
-        const A = k / n * 6.283 + e * 1.7 + a() * 0.5, R = r * (0.8 + a() * 0.35), c = Math.cos(A), s = Math.sin(A);
-        L.push({ o: V(c * 0.08, y, s * 0.08), v: V(c * R, R * (0.05 + t * 0.35), s * R), u: V(-s, 0.12 * (a() - 0.5), c).multiplyScalar(R * 0.78 + 0.3), chute: R * 0.30,
-          n: q => V(q.x * 0.9, 0.55 + (q.y - y) * 0.4 + t * 0.4, q.z * 0.9).normalize() });
+        if (a() < clairseme * (t < .4 ? 1 : .4)) continue; // quelques branches manquent, comme sur un vrai arbre
+        const A = k / n * 6.283 + e * 2.4 + a() * .55, R = large * prof * (.72 + a() * .46) + .30, c = Math.cos(A), s = Math.sin(A), pente = .30 * t + .06 - (1 - t) * .16, v = .82 + a() * .34, ton = [v * (.94 + a() * .12), v, v * (.90 + a() * .22)];
+        const o = V(c * .06, y, s * .06), dir = V(c * R, R * pente, s * R), nor = q => V(q.x * .95, .42 + t * .35 + (q.y - y) * .35, q.z * .95).normalize(), om = [.42 + t * .22, 1.10 + t * .12];
+        L.push({ o, v: dir, u: V(-s, .10 * (a() - .5), c).multiplyScalar(R * .80 + .26), chute: R * .26, zone: [.004, .496], plis: 3, ton, ombre: om, n: nor });
+        if (t < .86) { const H2 = R * .46 + .16, o2 = o.clone().addScaledVector(dir, .10); // rideau vertical sous la branche : l'arbre reste touffu vu de côté
+          L.push({ rideau: true, o: o2.clone().addScaledVector(dir, .46), v: V((a() - .5) * .2, -H2, (a() - .5) * .2), u: dir.clone().multiplyScalar(.95), chute: 0, zone: [.505, .995], envers: true, plis: 1, ton: ton.map(x => x * .84), ombre: [.86 + t * .2, .74 + t * .2], n: nor }); }
       }
     }
-    for (let k = 0; k < 3; k++) { const A = k * 1.05, c = Math.cos(A), s = Math.sin(A); L.push({ o: V(0, H * 0.84, 0), v: V(0, H * 0.18, 0), u: V(c, 0, s).multiplyScalar(0.9), chute: 0, n: () => V(0, 1, 0) }); }
-    return { bois: tronc(H * 0.93, 0.30, 0.04), feuilles: cartes(L), boisS: tronc(H * 0.93, 0.30, 0.04, 0, 5, 2), feuillesS: cartes(L, true) };
+    for (let k = 0; k < 4; k++) { const A = k * .785, c = Math.cos(A), s = Math.sin(A); L.push({ o: V(0, H * .86, 0), v: V(0, H * .165, 0), u: V(c, 0, s).multiplyScalar(.95), chute: 0, zone: [.004, .496], ton: [1, 1.05, 1], n: () => V(0, 1, 0) }); }
+    return { bois: THREE.mergeGeometries(bois), feuilles: cartes(L), boisS: tronc(H * .94, .27, .04, 0, 5, 2), feuillesS: cartes(L, true) };
   }
-  function feuillu(g0, H, R) {
-    const a = Bruit.alea(g0), L = [], bois = [tronc(H * 0.62, 0.27, 0.13, 0.25)], C = V(0.15, H * 0.66, 0.1);
-    for (let k = 0; k < 6; k++) { const A = k * 1.05 + a(), b = tronc(H * 0.25, 0.11, 0.035); b.rotateX(0.75 + a() * 0.35).rotateY(A).translate(0.1, H * (0.30 + 0.05 * k), 0.1); bois.push(b); }
-    const boules = Array.from({ length: 7 }, (_, k) => k ? V((a() - 0.5) * R * 1.25, (a() - 0.4) * R * 0.95, (a() - 0.5) * R * 1.25) : V(0, 0.2, 0));
-    for (let k = 0; k < 105; k++) {
-      const b = boules[k % 7], th = a() * 6.283, y = a() * 1.7 - 0.7, s = Math.sqrt(Math.max(0, 1 - Math.min(1, y * y))), r = R * 0.55 * (0.7 + a() * 0.35);
-      const d = V(Math.cos(th) * s, y, Math.sin(th) * s), o = C.clone().add(b).addScaledVector(d, r), t = 1.15 + a() * 0.75;
-      const v = V(a() - 0.5, a() - 0.2, a() - 0.5).normalize().multiplyScalar(t), u = V(a() - 0.5, a() - 0.5, a() - 0.5).cross(v).normalize().multiplyScalar(t);
-      L.push({ boule: true, o: o.addScaledVector(v, -0.5), v, u, chute: 0.1, n: q => q.clone().sub(C).multiplyScalar(0.8).addScaledVector(d, 0.7).normalize() });
+  // Feuillu : le tronc se divise en grosses branches, puis en branches fines qui portent les rameaux.
+  function feuillu(g0, H, R, elance = 1) {
+    const a = Bruit.alea(g0), L = [], gros = [], fin = [], pied = H * (.24 + a() * .08), tete = V((a() - .5) * .5, H * .60, (a() - .5) * .5), centre = V(tete.x * .6, H * .64, tete.z * .6), rayV = H * .36 * elance;
+    const t0 = branche(V(0, -.3, 0), tete, .23, .09, V((a() - .5) * .5, 0, (a() - .5) * .5), 9); { const p = t0.g.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i); if (y < 1.2) { const e = 1 + .55 * Math.pow(1 - Math.max(0, y) / 1.2, 3); p.setX(i, p.getX(i) * e); p.setZ(i, p.getZ(i) * e); } } } gros.push(t0.g);
+    const rameau = (o, dir, t) => { // un bouquet : deux ou trois cartes croisées dans le sens de la branche
+      const n = 3; for (let k = 0; k < n; k++) { const d = dir.clone().add(V(a() - .5, (a() - .35) * .9, a() - .5).multiplyScalar(.85)).normalize(), T = t * (.85 + a() * .4), v = d.multiplyScalar(T), u = V(a() - .5, a() - .5, a() - .5).cross(v).normalize().multiplyScalar(T * .66), prof = borner(o.clone().add(v).sub(centre).divide(V(R, rayV, R)).length(), 0, 1.15), val = .80 + a() * .38, chaud = a();
+        const m = a() < .5 ? 0 : 1; L.push({ boule: true, o: o.clone().addScaledVector(v, -.12), v, u, chute: T * .16, zone: [m * .5 + .004, m * .5 + .496], ton: [val * (.90 + chaud * .26), val, val * (.80 + chaud * .10)], ombre: [.20 + .42 * prof, .42 + .62 * prof], n: q => q.clone().sub(centre).multiply(V(1 / R, .8 / rayV, 1 / R)).add(V(0, .35, 0)).normalize() }); } };
+    const N = 7; for (let k = 0; k < N; k++) {
+      const A = k * 2.4 + a() * .6, h = k / (N - 1), dep = t0.c.getPoint(borner((pied + (H * .56 - pied) * h) / (H * .60), 0, .97)), ray = R * (.95 - .55 * h * h) * (.72 + a() * .32), fi = centre.clone().add(V(Math.cos(A) * ray * .80, rayV * (-.42 + 1.18 * h + (a() - .5) * .25), Math.sin(A) * ray * .80));
+      const B = branche(dep, fi, 0.085 - .035 * h, .026, V(0, -.35 + a() * .5, 0), 6); gros.push(B.g); rameau(fi, fi.clone().sub(dep).normalize(), 1.45);
+      for (let q = 0; q < 8; q++) { const t = .26 + q * .098 + a() * .04, p = B.c.getPoint(t), A2 = A + (q % 2 ? 1 : -1) * (.75 + a() * .6), l = R * .34 * (.75 + a() * .5), f2 = p.clone().add(V(Math.cos(A2) * l, l * (.15 + a() * .75), Math.sin(A2) * l)); fin.push(branche(p, f2, .035, .012, V(0, .08, 0), 4).g); const d = f2.clone().sub(p).normalize(); rameau(f2, d, 1.25); if (a() < .8) rameau(p.clone().lerp(f2, .5), d, 1.10); }
     }
-    return { bois: THREE.mergeGeometries(bois), feuilles: cartes(L), boisS: tronc(H * 0.62, 0.27, 0.13, 0.25, 6, 3), feuillesS: cartes(L, true) };
+    for (let k = 0; k < 12; k++) { const A = a() * 6.28, q = a() * .62; rameau(centre.clone().add(V(Math.cos(A) * R * q, rayV * (.62 + a() * .22), Math.sin(A) * R * q)), V(Math.cos(A) * .5, 1, Math.sin(A) * .5), 1.3); }
+    return { bois: THREE.mergeGeometries([...gros, ...fin].map(g => g.index ? g.toNonIndexed() : g)), feuilles: cartes(L), boisS: THREE.mergeGeometries(gros.map(g => g.index ? g.toNonIndexed() : g)), feuillesS: cartes(L, true) };
+  }
+  function arbuste(g0) { // sous-bois : boule basse de rameaux
+    const a = Bruit.alea(g0), L = []; for (let k = 0; k < 16; k++) { const A = k * 2.4, i = .35 + a() * .75, d = V(Math.cos(A) * Math.cos(i), Math.sin(i), Math.sin(A) * Math.cos(i)), T = .85 + a() * .55, v = d.multiplyScalar(T), m = k % 2, w = .75 + a() * .4; L.push({ boule: true, o: V(Math.cos(A) * .12, -.05, Math.sin(A) * .12), v, u: V(-Math.sin(A), (a() - .5) * .5, Math.cos(A)).multiplyScalar(T * .62), chute: .12, zone: [m * .5 + .004, m * .5 + .496], ton: [w, w, w * .85], ombre: [.30, 1], n: q => V(q.x, .7, q.z).normalize() }); }
+    return cartes(L);
   }
   function cactus(tours = 24) {
     const parts = [], cote = (h, r) => { const g = new THREE.CapsuleGeometry(r, h, tours > 12 ? 4 : 2, tours).translate(0, h / 2 + r, 0), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const e = 1 + 0.10 * Math.cos(Math.atan2(p.getZ(i), p.getX(i)) * 12); p.setX(i, p.getX(i) * e); p.setZ(i, p.getZ(i) * e); } g.computeVertexNormals(); return g; };
@@ -160,16 +177,18 @@ const Vegetation = (() => {
   const PRES = { value: 60 }, LOIN = { value: 230 }; // frontières : modèle complet, modèle allégé, image
   const couper = (s, test) => { s.uniforms.pres = PRES; s.uniforms.loin = LOIN; s.vertexShader = s.vertexShader.replace("void main() {", "uniform float pres, loin; void main() { float eloi = distance(instanceMatrix[3].xz, cameraPosition.xz);").replace("#include <project_vertex>", `#include <project_vertex>\n if (${test}) gl_Position = vec4(0.0, 0.0, -2.0, 1.0);`); };
   function feuillage(map, niveau = -1) {
-    const m = new THREE.MeshLambertMaterial({ map, alphaTest: 0.30, side: THREE.DoubleSide });
+    const m = new THREE.MeshLambertMaterial({ map, alphaTest: 0.38, side: THREE.DoubleSide, vertexColors: true });
     m.onBeforeCompile = s => {
-      if (niveau === 0) { couper(s, "eloi > pres"); s.vertexShader = s.vertexShader.replace("uniform float pres", "attribute vec3 ancre; attribute float garde; uniform float pres").replace("#include <begin_vertex>", "float mo = smoothstep(pres * 0.62, pres * 0.97, eloi); vec3 transformed = ancre + (position - ancre) * (garde > 0.5 ? mix(1.0, garde, mo) : 1.0 - mo);"); }
+      if (niveau === 0) { couper(s, "eloi > pres"); s.vertexShader = s.vertexShader.replace("uniform float pres", "uniform float fogNear, fogFar; attribute vec3 ancre; attribute float garde; uniform float pres").replace("#include <begin_vertex>", "float mo = smoothstep(pres * 0.62, pres * 0.97, eloi); vec3 transformed = ancre + (position - ancre) * (garde > 0.5 ? mix(1.0, garde, mo) : 1.0 - mo); { float ph = instanceMatrix[3].x * .31 + instanceMatrix[3].z * .23, f = mix(.55, 1.5, fogNear) * (1.0 - mo); transformed.xz += vec2(sin(fogFar * 1.1 + ph), cos(fogFar * .9 + ph)) * .0042 * position.y * f; transformed += vec3(sin(fogFar * 3.1 + ancre.x * 2.0 + ph), sin(fogFar * 2.6 + ancre.z * 2.3), cos(fogFar * 2.9 + ancre.y * 1.7)) * .020 * f; }"); }
       if (niveau === 1) couper(s, "eloi <= pres || eloi > loin");
       s.fragmentShader = s.fragmentShader
+        // Au loin, les feuilles deviennent plus fines qu'un pixel : on renforce leur opacité pour que l'arbre reste touffu.
+        .replace("#include <alphatest_fragment>", "{ vec2 te = vMapUv * vec2(textureSize(map, 0)); vec2 a1 = dFdx(te), a2 = dFdy(te); diffuseColor.a *= 1.0 + 0.13 * max(0.0, 0.5 * log2(max(dot(a1, a1), dot(a2, a2)))); }\n#include <alphatest_fragment>")
         .replace("#include <normal_fragment_begin>", "vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal; float faceDirection = 1.0;")
         // Les feuilles laissent passer un peu de soleil quand on les voit à contre-jour.
         .replace("#include <lights_fragment_end>", `#include <lights_fragment_end>
           vec3 sv = normalize((viewMatrix * vec4(DIR_SOLEIL, 0.0)).xyz); float contre = pow(max(dot(-normalize(vViewPosition), sv), 0.0), 3.0);
-          reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.5, 1.35, 0.55) * (contre * 1.1 + 0.10) * (1.0 - 0.93 * fogNear);
+          reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.10, 1.32, 0.50) * (contre * 0.9 + 0.06) * (1.0 - 0.93 * fogNear);
           reflectedLight.indirectDiffuse += diffuseColor.rgb * ambiance(normalize(inverseTransformDirection(normal, viewMatrix)));`);
     };
     m.customProgramCacheKey = () => "feuillage" + niveau; return m;
@@ -194,7 +213,7 @@ const Vegetation = (() => {
   function photographier(rendu, geo, mats, H, L) {
     const s = new THREE.Scene(), c = new THREE.OrthographicCamera(-L / 2, L / 2, H, 0, 0.1, 60); c.position.set(0, 0, 30);
     geo.bois && s.add(new THREE.Mesh(geo.bois, new THREE.MeshBasicMaterial({ color: 0x4a382a })));
-    s.add(new THREE.Mesh(geo.feuilles, new THREE.MeshBasicMaterial({ map: mats.map, alphaTest: 0.30, side: THREE.DoubleSide })));
+    s.add(new THREE.Mesh(geo.feuilles, new THREE.MeshBasicMaterial({ map: mats.map, alphaTest: 0.30, side: THREE.DoubleSide, vertexColors: true })));
     const r = new THREE.WebGLRenderTarget(256, 512, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 2 });
     const ancienne = rendu.getClearColor(new THREE.Color()).clone(); rendu.setClearColor(0x1b2410, 0); rendu.setRenderTarget(r); rendu.clear(); rendu.render(s, c); rendu.setRenderTarget(null); rendu.setClearColor(ancienne, 1);
     return r.texture;
@@ -220,7 +239,7 @@ const Vegetation = (() => {
   const M = new THREE.Matrix4(), Qr = new THREE.Quaternion(), Y = V(0, 1, 0), P = V(0, 0, 0), S = V(1, 1, 1), couleur = new THREE.Color();
   const matrice = o => { Qr.setFromAxisAngle(Y, o.a); if (o.anim && o.anim.angle) Qr.premultiply(Qa.setFromAxisAngle(axe.set(o.anim.dz, 0, -o.anim.dx).normalize(), o.anim.angle)); return M.compose(P.set(o.x, o.y, o.z), Qr, S.setScalar(o.e)); };
 
-  const images = [], cellules = [], portee = t => t === "buisson" ? 95 : Math.min(200, LOIN.value);
+  const images = [], cellules = [], portee = t => t === "buisson" || t === "arbuste" ? 95 : Math.min(200, LOIN.value);
   function paquets(liste, T = 256) { const p = new Map(); for (const o of liste) { const c = Math.floor(o.x / T) + "," + Math.floor(o.z / T); if (!p.has(c)) p.set(c, []); p.get(c).push(o); } return p.values(); }
   // Dans le reflet de la route, tous les arbres sont des images : invisible à l'œil, et bien plus rapide.
   function pourReflet(oui) { for (const m of images) m.uniforms.proche.value = oui ? 0 : LOIN.value; }
@@ -229,14 +248,14 @@ const Vegetation = (() => {
     distance = PRES.value = q.arbres; LOIN.value = q.loin;
     const ecorce = new THREE.MeshLambertMaterial();
     ecorce.onBeforeCompile = s => { s.uniforms.cE = { value: tex.ecorce.c }; s.vertexShader = s.vertexShader.replace("void main() {", "varying vec2 vU; void main() { vU = uv;");
-      s.fragmentShader = s.fragmentShader.replace("void main() {", "varying vec2 vU; uniform sampler2D cE; void main() {").replace("#include <map_fragment>", "vec3 ec = texture2D(cE, vU).rgb; diffuseColor.rgb *= ec * ec;").replace("#include <lights_fragment_end>", "#include <lights_fragment_end>\n reflectedLight.indirectDiffuse += diffuseColor.rgb * ambiance(normalize(inverseTransformDirection(normal, viewMatrix)));"); };
+      s.fragmentShader = s.fragmentShader.replace("void main() {", "varying vec2 vU; uniform sampler2D cE; void main() {").replace("#include <map_fragment>", "vec3 ec = texture2D(cE, vU * vec2(1.0, 0.8)).rgb; ec *= ec; diffuseColor.rgb *= mix(vec3(dot(ec, vec3(0.33))), ec, 0.55) * 0.62;").replace("#include <lights_fragment_end>", "#include <lights_fragment_end>\n reflectedLight.indirectDiffuse += diffuseColor.rgb * ambiance(normalize(inverseTransformDirection(normal, viewMatrix)));"); };
     ecorce.customProgramCacheKey = () => "ecorce";
     const ecorces = [0, 1].map(k => { const m = ecorce.clone(), f = ecorce.onBeforeCompile; m.onBeforeCompile = s => { couper(s, k ? "eloi <= pres || eloi > loin" : "eloi > pres"); f(s); s.vertexShader = s.vertexShader.replace("void main() { vU = uv;", "void main() {").replace("float eloi =", "vU = uv; float eloi ="); }; m.customProgramCacheKey = () => "ecorce" + k; return m; });
     const iS = imageSapin(), iF = imageFeuilles(), aiguilles = [feuillage(iS, 0), feuillage(iS, 1)], feuilles = [feuillage(iF, 0), feuillage(iF, 1)], brousse = feuillage(imageBuisson()), roche = triplan(tex);
     const vertCactus = new THREE.MeshStandardMaterial({ color: 0x5d6d3a, roughness: 0.8 });
-    const arbres = { sapin: [sapin(3, 13, 2.7), aiguilles, 13.4, 6.4], sapin2: [sapin(8, 13, 2.1), aiguilles, 13.4, 6.4], feuillu: [feuillu(5, 9.5, 3.4), feuilles, 10.5, 9], feuillu2: [feuillu(12, 9.5, 2.9), feuilles, 10.5, 9] };
+    const arbres = { sapin: [sapin(3, 14, 2.9, .06), aiguilles, 14.6, 7.4], sapin2: [sapin(8, 15.5, 2.35, .22), aiguilles, 16, 7.4], feuillu: [feuillu(5, 10, 3.6), feuilles, 11.8, 11], feuillu2: [feuillu(12, 12, 2.9, 1.12), feuilles, 13.8, 11] };
     const touffe = []; for (let k = 0; k < 5; k++) { const A = k * 1.26, c = Math.cos(A), s = Math.sin(A); touffe.push({ o: V(c * 0.1, -0.05, s * 0.1), v: V(c * 0.35, 1.05, s * 0.35), u: V(-s, 0, c).multiplyScalar(1.4), chute: 0, n: () => V(c * 0.3, 1, s * 0.3).normalize() }); }
-    const autres = { cactus: [cactus(), vertCactus, cactus(7)], buisson: [cartes(touffe), brousse, cartes(touffe)], rocher: [rocher(21), roche, rocher(21, 2)], rocher2: [rocher(37), roche, rocher(37, 2)] };
+    const vegArb = arbuste(9), autres = { arbuste: [vegArb, feuillage(iF, -1), vegArb], cactus: [cactus(), vertCactus, cactus(7)], buisson: [cartes(touffe), brousse, cartes(touffe)], rocher: [rocher(21), roche, rocher(21, 2)], rocher2: [rocher(37), roche, rocher(37, 2)] };
 
     const instances = (geo, mat, max, ombre = true) => { const m = new THREE.InstancedMesh(geo, mat, max); m.frustumCulled = false; m.castShadow = ombre; m.pres = 0;
       // Seuls les objets proches (rangés en premier) projettent une ombre.
@@ -314,12 +333,13 @@ const Vegetation = (() => {
     rafraichir = false; dernier.copy(camera.position);
     for (const m of cellules) m.visible = m.boundingSphere.center.distanceTo(dernier) - m.boundingSphere.radius < LOIN.value + 8;
     const n = {}; for (const t of TYPES) n[t] = 0;
-        for (const pres of [true, false]) { for (const o of objets) {
-      const d2 = (o.x - dernier.x) ** 2 + (o.z - dernier.z) ** 2, r = (o.h > 0 ? distance : portee(o.type)) + 7; if (d2 > r * r || d2 < 105 * 105 !== pres) continue;
+        const liste = []; for (const o of objets) { const d = (o.x - dernier.x) ** 2 + (o.z - dernier.z) ** 2; if (d < 44000) liste.push(o), o.d2 = d; } liste.sort((a, b) => a.d2 - b.d2); // les plus proches d'abord : ils cachent les suivants, qui ne sont pas calculés
+    for (const pres of [true, false]) { for (const o of liste) {
+      const d2 = o.d2, r = (o.h > 0 ? distance : portee(o.type)) + 7; if (d2 > r * r || d2 < 105 * 105 !== pres) continue;
       const l = proches[o.type], i = n[o.type]; if (i >= l[0].instanceMatrix.count) continue;
       matrice(o); couleur.setRGB(o.teinte, o.teinte, o.teinte); for (const m of l) { m.setMatrixAt(i, M); m.setColorAt(i, couleur); } n[o.type]++;
     } if (pres) for (const t of TYPES) for (const m of proches[t]) m.pres = n[t]; }
     for (const t of TYPES) for (const m of proches[t]) { m.count = n[t]; m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; }
   }
-  return { placer, ajouterObstacle, obstacles, creer, suivre, pourReflet, renverser, secouer, animer, objets };
+  return { dessins: () => [imageSapin(), imageFeuilles()], placer, ajouterObstacle, obstacles, creer, suivre, pourReflet, renverser, secouer, animer, objets };
 })();

@@ -98,6 +98,15 @@ const Textures = (() => {
     const T = new THREE.WebGLRenderTarget(512, 512, { ...options, anisotropy: 1 });
     Outils.dessiner(rendu, T, new THREE.ShaderMaterial({ vertexShader: sommets, blending: THREE.NoBlending, fragmentShader: `${BRUIT} void main(){ vec2 u = vUv; gl_FragColor = vec4(fbm(u, 8.0, 6), fbm(u + 0.37, 8.0, 6), fbm(u + 0.71, 24.0, 5), 1.0); }` }));
     resultat.taches = T.texture;
+    resultat.pixels = new Uint8Array(512 * 512 * 4); rendu.readRenderTargetPixels(T, 0, 0, 512, 512, resultat.pixels); // copie lisible par la physique : où sont les flaques
+    // Quatre volutes de fumée, avec leur relief : la poussière et les embruns prennent ainsi la lumière comme un vrai nuage.
+    const S = new THREE.WebGLRenderTarget(512, 512, { ...options, wrapS: THREE.ClampToEdgeWrapping, wrapT: THREE.ClampToEdgeWrapping, anisotropy: 1 });
+    Outils.dessiner(rendu, S, new THREE.ShaderMaterial({ vertexShader: sommets, blending: THREE.NoBlending, fragmentShader: `${BRUIT}
+      float bosse(vec2 p, float P){ return 1.0 - clamp(cel(p, P).x * 1.15, 0.0, 1.0); }
+      float H(vec2 u, vec2 g){ vec2 q = u - 0.5, w = u + g * 0.37 + (vec2(fbm(u + g * 0.21, 4.0, 4), fbm(u + g * 0.21 + 0.5, 4.0, 4)) - 0.5) * 0.16; float b = bosse(w, 5.0) * 0.50 + bosse(w + 0.3, 11.0) * 0.27 + bosse(w + 0.7, 23.0) * 0.14 + fbm(w, 24.0, 3) * 0.12; float r = length(q) * 2.0; return max(0.0, (1.0 - r * r) * (0.35 + b * 1.05) - r * 0.10); }
+      void main(){ vec2 g = floor(vUv * 2.0), u = fract(vUv * 2.0); float e = 0.012, h = H(u, g); vec2 d = vec2(H(u - vec2(e, 0.0), g) - H(u + vec2(e, 0.0), g), H(u - vec2(0.0, e), g) - H(u + vec2(0.0, e), g)) / (2.0 * e) * 0.34;
+        vec3 n = normalize(vec3(d + (u - 0.5) * 0.9, 0.75)); gl_FragColor = vec4(n.xy * 0.5 + 0.5, h, smoothstep(0.0, 0.85, h) * smoothstep(0.5, 0.40, length(u - 0.5))); }` }));
+    resultat.fumee = S.texture;
     return resultat;
   }
   return { fabriquer };

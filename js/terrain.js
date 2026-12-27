@@ -59,6 +59,13 @@ const Terrain = (() => {
     return d <= BORD ? p.y : melange(p.y, relief(x, z), (d - BORD) / (TALUS - BORD));
   }
 
+  // Y a-t-il une flaque sous cette roue ? (0 à 1) Même formule que dans le dessin de la route.
+  let taches = null; const lireTaches = p => { taches = p; };
+  function flaque(x, z, d) {
+    if (!taches || Math.abs(d) > 6.2) return 0; const u = v => ((v % 1) + 1) % 1, i = Math.floor(u(x / 40 + .4) * 512), j = Math.floor(u(z / 40 + .4) * 512), plaq = taches[(j * 512 + i) * 4 + 1] / 255;
+    return lisse(.545, .60, plaq * .72 + .07 + Math.exp(-(((Math.abs(d) - 1.9) / .7) ** 2)) * .05 + lisse(4, 6.4, Math.abs(d)) * .05) * (1 - desert(x, z));
+  }
+
   // ---------- Affichage ----------
   const uniformes = { masque: { value: null } };
 
@@ -240,20 +247,21 @@ const Terrain = (() => {
         onde *= fogNear * max(flaque, humide * 0.5) * smoothstep(26.0, 12.0, loin);
         { // Ce que l'eau renvoie : le vrai décor près de la voiture ; plus loin, une estimation (arbres sombres en bas, ciel en haut)
           vec3 vu = normalize(cameraPosition - vMonde), nm = normalize(N1 + vec3(rel.x, 0.0, rel.y) * mix(0.30, 0.04, flaque) + vec3(onde.x, 0.0, onde.y) * 0.16), rf = reflect(-vu, nm);
-          float fr = 0.03 + 0.97 * pow(1.0 - clamp(dot(vu, nm), 0.0, 1.0), 4.6), eau = max(flaque, humide * 0.42);
+          float fr = 0.05 + 0.95 * pow(1.0 - clamp(dot(vu, nm), 0.0, 1.0), 3.3), eau = max(flaque, humide * mix(0.45, 0.66, fogNear));
           float boise = 0.10 + 0.20 * mq.b + 0.05 * sin(P.x * 0.31) * sin(P.y * 0.27);
           vec3 fond = mix(vec3(0.36, 0.29, 0.20), vec3(0.085, 0.105, 0.060) * (1.0 - 0.62 * fogNear), 1.0 - sec), im = mix(fond, cielBase(rf) * vec3(0.72, 0.78, 0.86), smoothstep(boise, boise + 0.22, rf.y));
           #ifdef REFLET
             float portee = 1.0 - smoothstep(38.0, 75.0, distance(P, centreReflet.xz));
             if (eau * portee > 0.01) {
               vec4 pr = matReflet * vec4(vMonde, 1.0); vec2 ur = pr.xy / pr.w + rel * mix(0.022, 0.004, flaque) + onde * 0.022; vec3 vrai = texture2D(imageReflet, ur).rgb;
-              if (flaque < 0.6) vrai = (vrai + texture2D(imageReflet, ur + vec2(0.0, 0.012)).rgb + texture2D(imageReflet, ur - vec2(0.004, 0.02)).rgb + texture2D(imageReflet, ur + vec2(0.004, 0.03)).rgb) * 0.25;
+              if (flaque < 0.9) { // sur l'asphalte simplement mouillé, le reflet s'étire vers le bas, comme en vrai
+                float et = 1.0 - flaque; vec3 so = vrai * 1.2; for (int k = 1; k < 5; k++) { float o = float(k) * 0.017 * et; so += min(texture2D(imageReflet, ur + vec2(rel.y * 0.01, o)).rgb, 6.0) + min(texture2D(imageReflet, ur - vec2(rel.x * 0.01, o)).rgb, 6.0); } vrai = so / 9.2; }
               im = mix(im, vrai, portee * smoothstep(0.0, 0.10, ur.y) * step(ur.y, 1.0));
             }
           #endif
           float lum = dot(reflectedLight.directDiffuse, vec3(1.0)) / max(dot(diffuseColor.rgb, vec3(1.0)), 0.001); // soleil présent ou ombre
           vec3 mi = normalize(vu + DIR_SOLEIL); float eclat = pow(max(dot(nm, mi), 0.0), mix(70.0, 900.0, flaque)) * mix(0.25, 14.0, flaque);
-          outgoingLight = mix(outgoingLight, im, clamp(fr * mix(0.22, 1.25, eau), 0.0, 0.85)) + vec3(1.0, 0.78, 0.52) * eclat * min(lum, 1.0) * (1.0 - fogNear) * (0.12 + eau) * (1.0 - mord);
+          outgoingLight = mix(outgoingLight, im, clamp(fr * mix(0.20, 1.65, eau), 0.0, 0.92)) + vec3(1.0, 0.78, 0.52) * eclat * min(lum, 1.0) * (1.0 - fogNear) * (0.12 + eau) * (1.0 - mord);
         }
         #include <opaque_fragment>`);
     };
@@ -310,5 +318,5 @@ const Terrain = (() => {
   }
   const distanceRoute = (x, z) => proche[borner(Math.round((z + demi) / maille), 0, G - 1) * G + borner(Math.round((x + demi) / maille), 0, G - 1)];
 
-  return { G, W, BORD, construire, relief, sol, desert, distanceRoute, materiauSol, maillageTerrain, maillageReflet, materiauRoute, maillageRoute, creerMasque, imageHauteurs, uniformes };
+  return { flaque, lireTaches, G, W, BORD, construire, relief, sol, desert, distanceRoute, materiauSol, maillageTerrain, maillageReflet, materiauRoute, maillageRoute, creerMasque, imageHauteurs, uniformes };
 })();

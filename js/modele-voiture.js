@@ -103,7 +103,7 @@ const ModeleVoiture = (() => {
   // les bords restent nets même de très près.
   function materiauCarrosserie(M, couleur, etat, avance) {
     const m = avance ? new THREE.MeshPhysicalMaterial({ clearcoat: 1, clearcoatRoughness: 0.03 }) : new THREE.MeshStandardMaterial();
-    m.color.setHex(couleur.c); m.metalness = couleur.m; m.roughness = 0.40;
+    m.color.setHex(couleur.c); m.metalness = couleur.m; m.roughness = avance ? 0.40 : 0.24;
     const v2 = a => `vec2(${a[0].toFixed(3)}, ${a[1].toFixed(3)})`;
     m.onBeforeCompile = s => {
       Object.assign(s.uniforms, etat);
@@ -169,9 +169,13 @@ const ModeleVoiture = (() => {
       .replace("#include <emissivemap_fragment>", `
           totalEmissiveRadiance += vec3(1.0, 0.96, 0.88) * (sig * (1.2 + 6.0 * phares) + proj * (0.25 + 7.0 * phares * phares));
           totalEmissiveRadiance += vec3(1.0, 0.020, 0.010) * feu * (2.2 + 4.0 * phares + 14.0 * frein) + vec3(0.30, 0.004, 0.002) * bloc * (0.10 + 0.9 * frein);`)
+      .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
+          if (fogNear > 0.05) { // gouttes de pluie posées sur la tôle et les vitres
+            vec2 gp = (S > 6.0 ? vF.xz : vF.zy) * 62.0, gi = floor(gp), gf = fract(gp) - 0.5; float gh = grain(gi + 5.0), gr = 0.12 + 0.26 * gh; vec2 gd = gf - (vec2(grain(gi), grain(gi + 9.0)) - 0.5) * 0.35;
+            float gn = 1.0 - smoothstep(0.30, 0.9, max(fwidth(gp.x), fwidth(gp.y))), gm = smoothstep(gr, gr * 0.5, length(gd)) * step(0.35, gh) * gn * fogNear; normal = normalize(normal + vec3(gd * 2.6, 0.0) * gm); }`)
       .replace("#include <lights_fragment_end>", `#include <lights_fragment_end>
           float occ = mix(0.32, 1.0, smoothstep(0.08, 0.60, Yy)) * (1.0 - 0.75 * trou); reflectedLight.indirectDiffuse *= occ; reflectedLight.indirectSpecular *= mix(occ, 1.0, 0.25) * (1.0 - 0.7 * trou);`);
-      if (avance) s.fragmentShader = s.fragmentShader.replace("#include <lights_physical_fragment>", "#include <lights_physical_fragment>\n material.clearcoat *= 1.0 - mat0;");
+      if (avance) s.fragmentShader = s.fragmentShader.replace("#include <clearcoat_normal_fragment_maps>", "clearcoatNormal = normal;").replace("#include <lights_physical_fragment>", "#include <lights_physical_fragment>\n material.clearcoat *= 1.0 - mat0;");
     };
     m.customProgramCacheKey = () => "voiture" + M.nom + avance; return m;
   }
@@ -249,7 +253,7 @@ const ModeleVoiture = (() => {
   function creer(modele, couleur, avance = true) {
     if (!pneuG) roues();
     const M = MODELES[modele] || MODELES[0], C = COULEURS[couleur] || COULEURS[0];
-    M.fin ||= avance ? carrosserie(M, 150, 96, 34, true) : carrosserie(M, 84, 56, 20, true); M.moyen ||= carrosserie(M, 70, 48, 16, true); M.simple ||= carrosserie(M, 34, 20, 6, false);
+    if (avance) M.fin ||= carrosserie(M, 150, 96, 34, true); M.moyen ||= carrosserie(M, 70, 48, 16, true); M.simple ||= carrosserie(M, 34, 20, 6, false);
     piecesG[M.nom] ||= pieces(M); ferG[M.nom] ||= retros(M);
     partages.pneu ||= new THREE.MeshStandardMaterial({ color: 0x0c0c0d, roughness: 0.86 });
     partages.jante ||= new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.9, roughness: 0.30 });
@@ -260,7 +264,7 @@ const ModeleVoiture = (() => {
       fragmentShader: "varying vec2 vP; void main(){ vec2 q = abs(vP) * vec2(1.42, 2.65); vec2 e = max(q - vec2(0.72, 1.90), 0.0); float a = 1.0 - smoothstep(0.0, 0.62, length(e)); gl_FragColor = vec4(0.0, 0.0, 0.0, a * a * 0.88); }" });
     const etat = { frein: { value: 0 }, phares: { value: 0.5 }, turbo: { value: 0 }, temps: { value: 0 } };
     const groupe = new THREE.Group(), caisse = new THREE.Group(); groupe.add(caisse);
-    const mat = materiauCarrosserie(M, C, etat, avance), corps = new THREE.Mesh(M.fin, mat);
+    const mat = materiauCarrosserie(M, C, etat, avance), corps = new THREE.Mesh(avance ? M.fin : M.moyen, mat);
     const retro = new THREE.Mesh(ferG[M.nom], partages.retro ||= new THREE.MeshStandardMaterial({ color: 0x0a0a0b, roughness: .22 }));
     // Une version simple de la carrosserie sert pour l'ombre et pour le reflet : même silhouette, vingt fois moins de calculs.
     const ombre = new THREE.Mesh(M.simple, partages.ombre ||= new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false })), miroir = new THREE.Mesh(M.simple, mat); ombre.castShadow = true;
@@ -282,7 +286,7 @@ const ModeleVoiture = (() => {
       angle += e.vitesse * dt / RAYON; for (const r of rs) { r.tourne.rotation.x = r.s < 0 ? -angle : angle; if (r.av) r.pivot.rotation.y = e.braquage; }
       etat.frein.value += ((e.frein ? 1 : 0) - etat.frein.value) * Math.min(1, dt * 18); etat.turbo.value += ((e.turbo ? 1 : 0) - etat.turbo.value) * Math.min(1, dt * 12); etat.temps.value = temps;
       for (const f of flammes) f.visible = etat.turbo.value > 0.02;
-      if (camera) { const d = groupe.position.distanceToSquared(camera.position); corps.geometry = d < 11 * 11 ? M.fin : d < 45 * 45 ? M.moyen : M.simple; miroir.visible = d < 60 * 60; const pres = d < 15 * 15; for (const r of rs) { r.mp.geometry = pres ? pneuG : pneuS; r.mj.geometry = pres ? janteG : janteS; } }
+      if (camera) { const d = groupe.position.distanceToSquared(camera.position); corps.geometry = d < 11 * 11 && avance ? M.fin : d < 45 * 45 ? M.moyen : M.simple; miroir.visible = d < 60 * 60; const pres = d < 15 * 15; for (const r of rs) { r.mp.geometry = pres ? pneuG : pneuS; r.mj.geometry = pres ? janteG : janteS; } }
     }
     return { groupe, poser, etat };
   }

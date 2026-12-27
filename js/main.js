@@ -7,7 +7,7 @@
   // ---------- Qualité ----------
   function deviner() {
     if (matchMedia("(pointer: coarse)").matches) return "bas";
-    try { const g = document.createElement("canvas").getContext("webgl2"), e = g.getExtension("WEBGL_debug_renderer_info"), n = String(g.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : g.RENDERER)); g.getExtension("WEBGL_lose_context")?.loseContext(); return /RTX|GTX|Radeon (RX|Pro)|Apple M|Arc/i.test(n) ? "eleve" : /swiftshader|llvmpipe|basic render/i.test(n) || stock.lire("lent", false) ? "bas" : "moyen"; } catch { return "moyen"; }
+    try { const g = document.createElement("canvas").getContext("webgl2"), e = g.getExtension("WEBGL_debug_renderer_info"), n = String(g.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : g.RENDERER)); g.getExtension("WEBGL_lose_context")?.loseContext(); return /RTX|GTX|Radeon (RX|Pro)|Apple M|Arc/i.test(n) ? "eleve" : /swiftshader|llvmpipe|basic render/i.test(n) ? "bas" : "moyen"; } catch { return "moyen"; }
   }
   const voulue = params.get("qualite") || stock.lire("qualite", "auto"), nomQ = REGLAGES.qualite[voulue] ? voulue : deviner(), q = REGLAGES.qualite[nomQ];
 
@@ -17,13 +17,13 @@
   try { await Promise.race([Promise.all(["500", "600", "italic 700"].map(p => document.fonts.load(p + " 20px 'Barlow Condensed'"))), new Promise(r => setTimeout(r, 1500))]); } catch {}
 
   const tex = await etape("Fabrication des matières", 8, () => Textures.fabriquer(rendu.r, nomQ === "bas" ? 512 : 1024, { bas: 2, moyen: 4 }[nomQ] || 8));
-  await etape("Relief et tracé de la route", 22, () => Terrain.construire());
+  await etape("Relief et tracé de la route", 22, () => { Terrain.construire(); Terrain.lireTaches(tex.pixels); });
   const plantes = await etape("Plantation de la forêt", 38, () => Vegetation.placer());
   const ciel = await etape("Ciel et nuages", 50, () => Atmosphere.creer(rendu.r, scene));
   ciel.soleil.shadow.mapSize.set(q.ombre, q.ombre);
   await etape("Construction du paysage", 60, () => { Terrain.creerMasque(plantes.filter(o => o.h > 0)); scene.add(Terrain.maillageTerrain(Terrain.materiauSol(tex, q.details))); scene.add(Terrain.maillageRoute(Terrain.materiauRoute(tex, q.details, rendu.reflet))); if (q.reflet) scene.add(Terrain.maillageReflet()); });
   await etape("Arbres, rochers et herbe", 72, () => { Vegetation.creer(rendu.r, scene, tex, q); Decor.creer(scene); });
-  const effets = new Effets(scene), son = new Son(), avance = nomQ !== "bas"; Interface.dessinerFond();
+  const effets = new Effets(scene, tex, q), son = new Son(), avance = nomQ !== "bas"; Interface.dessinerFond();
   await etape("Lumière et reflets", 84, () => { for (const s of [18, 1755]) { const p = Piste.point(s), l = new THREE.Vector3(p.x, p.y + 1.6, p.z); camera.position.copy(l); Vegetation.suivre(camera, 0); ciel.suivre(p.x, p.y, p.z); scene.updateMatrixWorld(true); ciel.photographier(l); } });
 
   // ---------- État de la partie ----------
@@ -34,7 +34,7 @@
   const grille = n => [-9 - n * 7.5, n % 2 ? 2.7 : -2.7];
   function ajouter(d, n) { // d : { id, nom, modele, couleur, type: "moi" | "ia" | "distant" }
     const [s, l] = grille(n), v = d.type === "distant" ? new VoitureDistante(d.modele, s, l) : new Voiture(d.modele); if (v.placer) v.placer(s, l);
-    const p = { ...d, v, moi: d.type === "moi", suivi: new Suivi(), vue: ModeleVoiture.creer(d.modele, d.couleur, avance), avant: { x: v.x, y: v.y, z: v.z, cap: v.cap }, fini: null };
+    const p = { ...d, v, moi: d.type === "moi", suivi: new Suivi(), vue: ModeleVoiture.creer(d.modele, d.couleur, avance && d.type === "moi"), avant: { x: v.x, y: v.y, z: v.z, cap: v.cap }, fini: null };
     if (d.type === "ia") p.pilote = new Pilote(v, d.niveau, n); if (p.moi) moi = p; scene.add(p.vue.groupe); participants.push(p); v.piste = Piste.situer(v.x, v.z, v.indice); return p;
   }
   function demarrer(c) { // c : { mode: "course" | "libre", tours, voitures }
@@ -50,7 +50,7 @@
   // ---------- Menus ----------
   const nIA = choix("nbIA", [0, 1, 2, 3, 4].map(n => [n, n]), stock.lire("ia", 4), v => stock.ecrire("ia", v)), nTours = choix("nbTours", [1, 2, 3, 5].map(n => [n, n]), REGLAGES.course.tours), niveau = choix("niveau", [[.84, "Facile"], [.93, "Moyen"], [1.01, "Difficile"]], stock.lire("niveau", .93), v => stock.ecrire("niveau", v));
   const nIAamis = choix("nbIAamis", [0, 1, 2, 3].map(n => [n, n]), 0, () => majSalon()), nToursAmis = choix("nbToursAmis", [1, 2, 3, 5].map(n => [n, n]), 2);
-  choix("qualite", [["auto", "Auto"], ["bas", "Bas"], ["moyen", "Moyen"], ["eleve", "Élevé"], ["ultra", "Ultra"]], voulue, v => { stock.ecrire("qualite", v); stock.ecrire("lent", false); if (!reseau.pair) location.href = location.pathname + (location.protocol === "file:" ? "" : location.search.replace(/[?&]qualite=\w+/, "")); });
+  choix("qualite", [["auto", "Auto"], ["bas", "Bas"], ["moyen", "Moyen"], ["eleve", "Élevé"], ["ultra", "Ultra"]], voulue, v => { stock.ecrire("qualite", v); if (!reseau.pair) location.href = location.pathname + (location.protocol === "file:" ? "" : location.search.replace(/[?&]qualite=\w+/, "")); });
   const nettete = stock.lire("nettete", "auto"); rendu.regler(nettete); choix("nettete", [["fluide", "Fluidité"], ["auto", "Auto"], ["max", "Maximum"]], nettete, v => { stock.ecrire("nettete", v); rendu.regler(v); });
   rendu.flou = stock.lire("flou", true); choix("flou", [[true, "Oui"], [false, "Non"]], rendu.flou, v => { rendu.flou = v; stock.ecrire("flou", v); });
   $("noteQualite").textContent = `Niveau utilisé : ${{ bas: "bas", moyen: "moyen", eleve: "élevé", ultra: "ultra" }[nomQ]}. Changer recharge la page. La résolution s'adapte toute seule pour rester fluide.`;
@@ -167,7 +167,7 @@
       p.vue.poser(e, dt, temps, camera); if (dt > 0 && etat !== "menu" && Math.hypot(v.x - camera.position.x, v.z - camera.position.z) < 130) effets.voiture(p.id, v, dt);
     }
     if (dt > 0 || etat === "menu") placerCamera(dt || 1e-3, eMoi); moi.vue.groupe.visible = camMode < 2 || etat === "menu";
-    Vegetation.animer(dt); Decor.animer(dt); ciel.regler(Terrain.desert(moi.v.x, moi.v.z), dt || .016, temps, rendu.coupe); for (const p of participants) p.vue.etat.phares.value = melange(.45, 1, METEO.value); Vegetation.suivre(camera, temps); effets.mettreAJour(dt, rendu.hauteur, moi.v); const d = camera.getWorldDirection(B); ciel.suivre(camera.position.x + d.x * 34, moi.v.y, camera.position.z + d.z * 34);
+    Vegetation.animer(dt); Decor.animer(dt); ciel.regler(Terrain.desert(moi.v.x, moi.v.z), dt || .016, temps, rendu.coupe); for (const p of participants) p.vue.etat.phares.value = melange(.45, 1, METEO.value); Vegetation.suivre(camera, temps); rendu.vueInterieure = camMode > 1; moi.v.moi = true; effets.mettreAJour(dt, rendu.hauteur, moi.v, camera); const d = camera.getWorldDirection(B); ciel.suivre(camera.position.x + d.x * 34, moi.v.y, camera.position.z + d.z * 34);
     son.conduire(moi.v, moi.gaz || 0, etat !== "menu" && !enPause); scene.updateMatrixWorld(); rendu.image(scene, camera, eMoi, moi.vue.groupe.matrixWorld, etat === "menu" ? 0 : dt, temps);
     if (etat !== "menu" && (hud += dt) > .07) { hud = 0; afficher(); }
   }
@@ -182,7 +182,7 @@
     if (!manuel) requestAnimationFrame(image); const dt = Math.min(.1, Math.max(0, (t - avant) / 1000)); avant = t; if (manuel) return; dessiner(avancer(dt)); nImages++;
     if (t - depuis > 1000) { const ips = nImages * 1000 / (t - depuis); $("ips").textContent = `${Math.round(ips)} images/s · netteté ${Math.round(rendu.echelle * 100)} %`; if (!document.hidden && t - depuis < 2500) {
         rendu.surveiller(ips); lenteur = ips < 27 && rendu.echelle <= rendu.mini + .01 ? lenteur + 1 : 0;
-        if (lenteur === 6 && voulue === "auto" && nomQ !== "bas") { stock.ecrire("lent", true); message("Le jeu est lent sur cet ordinateur. Recharge la page : les graphismes passeront au niveau Bas.", 7); }
+        if (lenteur === 6 && voulue === "auto" && nomQ !== "bas") message("Le jeu est lent ici : tu peux choisir Netteté > Fluidité dans les réglages", 5);
       } nImages = 0; depuis = t; }
   }
   // Onglet caché pendant une partie entre amis : le jeu continue au ralenti pour ne pas bloquer les autres.

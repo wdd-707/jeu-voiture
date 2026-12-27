@@ -33,15 +33,19 @@ class Rendu {
         float ry = R * P[1][1] / -p.z * 0.5; ry = min(ry, 0.16);
         for (int i = 0; i < 11; i++) { float k = (float(i) + 0.6) / 11.0, an = br + float(i) * 2.4; vec2 u = vUv + vec2(cos(an) * taille.y / taille.x, sin(an)) * ry * k; vec3 q = pos(u) - p; float l = dot(q, q); o += max(dot(q, n) - 0.02 - 0.004 * -p.z, 0.0) / (l + 0.06) * max(0.0, 1.0 - l / (R * R * 2.0)); }
         gl_FragColor = vec4(vec3(clamp(1.0 - o * 0.32, 0.0, 1.0)), 1.0); }`);
-    this.mFinal = M({ scene: null, halo: null, prof: null, ao: null, px: v2(), invVP: new THREE.Matrix4(), avant: new THREE.Matrix4(), auto: new THREE.Matrix4(), rect: new THREE.Vector4(), force: 0, expo: 0.8, temps: 0, meteo: 0 }, `
-      uniform sampler2D scene, halo, prof, ao; uniform mat4 invVP, avant, auto; uniform vec4 rect; uniform float force, expo, temps, meteo; uniform vec2 px;
+    this.mFinal = M({ scene: null, halo: null, prof: null, ao: null, px: v2(), invVP: new THREE.Matrix4(), avant: new THREE.Matrix4(), auto: new THREE.Matrix4(), rect: new THREE.Vector4(), force: 0, expo: 0.8, temps: 0, meteo: 0, objectif: 0, aspect: 1.8 }, `
+      uniform sampler2D scene, halo, prof, ao; uniform mat4 invVP, avant, auto; uniform vec4 rect; uniform float force, expo, temps, meteo, objectif, aspect; uniform vec2 px;
       vec3 aces(vec3 c){ // courbe de film ACES : garde des détails dans les zones très claires et très sombres
         const mat3 A = mat3(0.59719, 0.07600, 0.02840, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777), B = mat3(1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602);
         c = A * c; c = (c * (c + 0.0245786) - 0.000090537) / (c * (0.983729 * c + 0.4329510) + 0.238081); return clamp(B * c, 0.0, 1.0); }
       vec3 monde(vec2 u, float d){ vec4 p = invVP * vec4(vec3(u, d) * 2.0 - 1.0, 1.0); return p.xyz / p.w; }
       float dansAuto(vec3 p){ vec3 q = abs((auto * vec4(p, 1.0)).xyz - vec3(0.0, 0.76, 0.0)); return step(q.x, 1.12) * step(q.y, 0.72) * step(q.z, 2.6); }
+      // Quelques gouttes sur l'objectif : chacune agit comme une petite loupe, glisse, puis disparaît.
+      vec3 gouttes(vec2 uv){ vec2 g = uv * vec2(aspect, 1.0) * 7.0, i = floor(g), f = fract(g); float h = fract(sin(dot(i, vec2(12.99, 78.23))) * 43758.5), t = temps * (0.10 + h * 0.08) + h * 13.0, n = floor(t), p = fract(t), h2 = fract(sin(dot(i + n * 3.7, vec2(39.3, 11.1))) * 43758.5), h3 = fract(h2 * 91.7);
+        if (h2 > 0.20 * objectif) return vec3(0.0); vec2 c = vec2(0.3 + 0.4 * h3, 0.62 - p * p * 0.30 + 0.1 * h), d = (f - c) * vec2(1.0, 0.86); float r = (0.07 + 0.11 * h3) * smoothstep(0.0, 0.04, p) * (1.0 - smoothstep(0.75, 1.0, p)), l = length(d); if (l > r) return vec3(0.0); float m = smoothstep(r, r * 0.75, l); return vec3(-d / max(r, 0.01) * 0.045 * m, m * (0.10 + 0.25 * pow(l / r, 4.0))); }
       void main(){
-        vec3 c;
+        vec3 c; vec3 go = objectif > 0.01 ? gouttes(vUv) : vec3(0.0);
+        if (go.z > 0.0) { c = texture2D(scene, vUv + go.xy).rgb * (1.0 + go.z * 0.6); } else {
         #if FLOU > 0
           float d = texture2D(prof, vUv).r; vec3 p = monde(vUv, d); float moi = dansAuto(p); bool pres = vUv.x > rect.x - 0.06 && vUv.x < rect.z + 0.06 && vUv.y > rect.y - 0.06 && vUv.y < rect.w + 0.06; vec4 a = avant * vec4(p, 1.0); vec2 v = (vUv - (a.xy / a.w * 0.5 + 0.5)) * force; float l = length(v); v *= min(1.0, 0.055 / max(l, 1e-5));
           c = texture2D(scene, vUv).rgb; if (moi < 0.5 && l > 0.0008) { float s = 1.0, g = fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(0.0671, 0.00584)))) - 0.5; g *= 0.6;
@@ -49,6 +53,7 @@ class Rendu {
         #else
           c = texture2D(scene, vUv).rgb;
         #endif
+        }
         #ifdef AO
           float o = 0.0; for (int y = 0; y < 3; y++) for (int x = 0; x < 3; x++) o += texture2D(ao, vUv + (vec2(x, y) - 1.0) * px * 2.0).r; c *= mix(1.0, o / 9.0, 0.85);
         #endif
@@ -59,7 +64,7 @@ class Rendu {
         c = mix(c, c * c * (3.0 - 2.0 * c), mix(0.16, 0.34, meteo)); c = mix(c, c * vec3(0.93, 1.0, 1.05), meteo * 0.8); // contraste, puis teinte froide
        
         c = mix(c * 12.92, 1.055 * pow(max(c, 1e-5), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
-        c += (fract(sin(dot(gl_FragCoord.xy + temps * 61.0, vec2(12.9898, 78.233))) * 43758.5) - 0.5) * 0.004;
+        c += (fract(sin(dot(gl_FragCoord.xy + fract(temps) * 61.0, vec2(12.9898, 78.233))) * 43758.5) - 0.5) * 0.004;
         gl_FragColor = vec4(c, dot(c, vec3(0.299, 0.587, 0.114))); }`, { FLOU: this.q.flou, ...(this.q.ao && { AO: 1 }) });
     // Dernière étape : lisser les bords en escalier (FXAA), agrandir à la taille de l'écran, puis redonner du piqué.
     this.mNet = M({ t: null, px: v2(), pique: 0.5 }, `uniform sampler2D t; uniform vec2 px; uniform float pique;
@@ -115,7 +120,7 @@ class Rendu {
     u.scene.value = this.cible.texture; u.halo.value = this.halo[0].texture; u.prof.value = this.cible.depthTexture; u.ao.value = this.cAO && this.cAO.texture; u.px.value.set(1 / this.largeur, 1 / this.hauteur);
     u.invVP.value.copy(this.VP).invert(); u.avant.value.copy(this.coupe ? this.VP : this.avant); this.coupe = false; if (matAuto) { u.auto.value.copy(matAuto).invert(); // rectangle de l'écran occupé par la voiture du joueur
       const p = new THREE.Vector3(), q = u.rect.value.set(9, 9, -9, -9); for (let i = 0; i < 8; i++) { p.set(i & 1 ? 1.12 : -1.12, i & 2 ? 1.5 : 0, i & 4 ? 2.6 : -2.6).applyMatrix4(matAuto).applyMatrix4(this.VP); q.x = Math.min(q.x, p.x * .5 + .5); q.y = Math.min(q.y, p.y * .5 + .5); q.z = Math.max(q.z, p.x * .5 + .5); q.w = Math.max(q.w, p.y * .5 + .5); } }
-    u.force.value = dt > 0 && this.flou ? 0.42 * Math.min(1.6, (1 / 60) / dt) : 0; u.expo.value = this.exposition; u.meteo.value = METEO.value; u.temps.value = temps % 10; D(this.cNet, this.mFinal); this.avant.copy(this.VP);
+    u.force.value = dt > 0 && this.flou ? 0.42 * Math.min(1.6, (1 / 60) / dt) : 0; u.expo.value = this.exposition; u.meteo.value = METEO.value; u.objectif.value = METEO.value * (this.vueInterieure ? .7 : 0); u.aspect.value = this.largeur / this.hauteur; u.temps.value = temps % 1000; D(this.cNet, this.mFinal); this.avant.copy(this.VP);
     const n = this.mNet.uniforms; n.t.value = this.cNet.texture; n.px.value.set(1 / this.largeur, 1 / this.hauteur); n.pique.value = this.echelle < .95 ? .45 : .2; D(null, this.mNet);
   }
 
