@@ -61,10 +61,10 @@ class VoitureDistante {
   avancer(dt) {
     const t = this.tampon; if (!t.length) return; const m = performance.now() / 1000 - this.decalage - REGLAGES.reseau.retard; while (t.length > 2 && t[1][1] < m) t.shift();
     const a = t[0], b = t[1] || a, l = b[1] - a[1], k = l > 0 ? borner((m - a[1]) / l, 0, 1) : 1, plus = borner(m - b[1], 0, 0.35), M = i => melange(a[i], b[i], k);
-    let x = M(2) + b[8] * plus, z = M(4) + b[9] * plus; const loin = Math.hypot(x - this.x, z - this.z) > 12, r = loin ? 1 : Math.min(1, dt * 22);
+    const capAv = this.cap; let x = M(2) + b[8] * plus, z = M(4) + b[9] * plus; const loin = Math.hypot(x - this.x, z - this.z) > 12, r = loin ? 1 : Math.min(1, dt * 22);
     this.x += this.vx * dt * (loin ? 0 : 1); this.z += this.vz * dt * (loin ? 0 : 1); this.x += (x - this.x) * r; this.z += (z - this.z) * r; this.y += (M(3) - this.y) * r;
     this.cap += angleCourt(a[5] + angleCourt(b[5] - a[5]) * k - this.cap) * r; this.tangage = M(6); this.roulis = M(7); this.vx = M(8); this.vz = M(9); this.braquage = M(10);
     const f = b[11]; this.frein = !!(f & 1); this.turbo = !!(f & 2); this.auSol = !!(f & 4); this.surface = f & 8 ? "sable" : f & 16 ? "herbe" : "asphalte"; this.derapage = b[12]; this.tour = b[13]; this.avancee = b[14];
-    this.vitesse = this.vx * Math.sin(this.cap) + this.vz * Math.cos(this.cap); this.piste = Piste.situer(this.x, this.z, this.indice); this.indice = this.piste.i; this.humide = this.surface === "asphalte" ? 1 - Terrain.desert(this.x, this.z) : 0; this.inclinaison = 0; this.plongee = 0;
+    this.vitesse = this.vx * Math.sin(this.cap) + this.vz * Math.cos(this.cap); this.piste = Piste.situer(this.x, this.z, this.indice); this.indice = this.piste.i; this.humide = this.surface === "asphalte" ? 1 - Terrain.desert(this.x, this.z) : 0; this.rotation = dt > 0 ? melange(this.rotation || 0, borner(angleCourt(this.cap - capAv) / dt, -3, 3), .2) : 0; this.effort = Math.abs(this.rotation * this.vitesse) / 14.7; this.inclinaison = borner(this.rotation * this.vitesse * .0042, -.078, .078); this.plongee = 0;
   }
 }

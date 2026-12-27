@@ -21,10 +21,10 @@
   const plantes = await etape("Plantation de la forêt", 38, () => Vegetation.placer());
   const ciel = await etape("Ciel et nuages", 50, () => Atmosphere.creer(rendu.r, scene));
   ciel.soleil.shadow.mapSize.set(q.ombre, q.ombre);
-  await etape("Construction du paysage", 60, () => { Terrain.creerMasque(plantes.filter(o => o.h > 0)); scene.add(Terrain.maillageTerrain(Terrain.materiauSol(tex, q.details))); scene.add(Terrain.maillageRoute(Terrain.materiauRoute(tex, q.details, rendu.reflet))); });
+  await etape("Construction du paysage", 60, () => { Terrain.creerMasque(plantes.filter(o => o.h > 0)); scene.add(Terrain.maillageTerrain(Terrain.materiauSol(tex, q.details))); scene.add(Terrain.maillageRoute(Terrain.materiauRoute(tex, q.details, rendu.reflet))); if (q.reflet) scene.add(Terrain.maillageReflet()); });
   await etape("Arbres, rochers et herbe", 72, () => { Vegetation.creer(rendu.r, scene, tex, q); Decor.creer(scene); });
   const effets = new Effets(scene), son = new Son(), avance = nomQ !== "bas"; Interface.dessinerFond();
-  await etape("Lumière et reflets", 84, () => { const p = Piste.point(18); const l = new THREE.Vector3(p.x, p.y + 1.6, p.z); camera.position.copy(l); Vegetation.suivre(camera, 0); ciel.suivre(p.x, p.y, p.z); scene.updateMatrixWorld(true); ciel.photographier(l); });
+  await etape("Lumière et reflets", 84, () => { for (const s of [18, 1755]) { const p = Piste.point(s), l = new THREE.Vector3(p.x, p.y + 1.6, p.z); camera.position.copy(l); Vegetation.suivre(camera, 0); ciel.suivre(p.x, p.y, p.z); scene.updateMatrixWorld(true); ciel.photographier(l); } });
 
   // ---------- État de la partie ----------
   let etat = "menu", mode = "menu", tours = 2, chrono = 0, participants = [], moi = null, config = null, enPause = false, camMode = 0, manuel = false, temps = 0, secousse = 0, rotationMenu = 0, tFini = 0;
@@ -51,6 +51,7 @@
   const nIA = choix("nbIA", [0, 1, 2, 3, 4].map(n => [n, n]), stock.lire("ia", 4), v => stock.ecrire("ia", v)), nTours = choix("nbTours", [1, 2, 3, 5].map(n => [n, n]), REGLAGES.course.tours), niveau = choix("niveau", [[.84, "Facile"], [.93, "Moyen"], [1.01, "Difficile"]], stock.lire("niveau", .93), v => stock.ecrire("niveau", v));
   const nIAamis = choix("nbIAamis", [0, 1, 2, 3].map(n => [n, n]), 0, () => majSalon()), nToursAmis = choix("nbToursAmis", [1, 2, 3, 5].map(n => [n, n]), 2);
   choix("qualite", [["auto", "Auto"], ["bas", "Bas"], ["moyen", "Moyen"], ["eleve", "Élevé"], ["ultra", "Ultra"]], voulue, v => { stock.ecrire("qualite", v); stock.ecrire("lent", false); if (!reseau.pair) location.href = location.pathname + (location.protocol === "file:" ? "" : location.search.replace(/[?&]qualite=\w+/, "")); });
+  const nettete = stock.lire("nettete", "auto"); rendu.regler(nettete); choix("nettete", [["fluide", "Fluidité"], ["auto", "Auto"], ["max", "Maximum"]], nettete, v => { stock.ecrire("nettete", v); rendu.regler(v); });
   rendu.flou = stock.lire("flou", true); choix("flou", [[true, "Oui"], [false, "Non"]], rendu.flou, v => { rendu.flou = v; stock.ecrire("flou", v); });
   $("noteQualite").textContent = `Niveau utilisé : ${{ bas: "bas", moyen: "moyen", eleve: "élevé", ultra: "ultra" }[nomQ]}. Changer recharge la page. La résolution s'adapte toute seule pour rester fluide.`;
   const prises = () => reseau.pair ? gens.map(g => g.couleur) : [profil.couleur];
@@ -123,12 +124,13 @@
     if (etat === "course") chrono += dt;
     for (const p of locales) {
       const v = p.v; Object.assign(p.avant, { x: v.x, y: v.y, z: v.z, cap: v.cap }); let k;
-      if (etat !== "course") k = ARRET; else if (p.moi) k = enPause ? { ...ARRET, main: false, frein: .4 } : c; else k = p.pilote.commandes(dt, temps, toutes, progression(p) - progression(moi));
+      if (etat !== "course") k = ARRET; else if (p.moi) k = enPause ? { ...ARRET, main: false, frein: .4 } : c; else k = p.pilote.commandes(dt, temps, toutes, progression(p) - progression(moi), p.suivi);
       if (p.fini !== null && !p.moi) k = { ...k, gaz: Math.min(k.gaz, .45), turbo: false };
       v.avancerDe(dt, k); if (p.moi) p.gaz = k.gaz;
       if (mode === "course") { p.suivi.mettreAJour(v, chrono, tours); if (p.suivi.fini !== null && p.fini === null) { p.fini = p.suivi.fini; if (!$("pause").hidden && moi.fini !== null) Interface.resultats(ordre()); if (reseau.pair && (p.moi || reseau.hote)) reseau.hote ? reseau.diffuser({ t: "fini", id: p.id, temps: p.fini }) : reseau.envoyer({ t: "fini", temps: p.fini }); if (p.moi) { tFini = 2.2; message(ordre()[0] === p ? "Victoire !" : `Arrivée : ${ordre().indexOf(p) + 1}e place`, 3); } } }
     }
-    for (let i = 0; i < locales.length; i++) { for (let j = i + 1; j < locales.length; j++) Voiture.heurter(locales[i].v, locales[j].v, true); for (const p of participants) if (p.type === "distant") Voiture.heurter(locales[i].v, p.v, false); }
+    for (let i = 0; i < locales.length; i++) { for (let j = i + 1; j < locales.length; j++) Voiture.heurter(locales[i].v, locales[j].v); for (const p of participants) if (p.type === "distant") Voiture.heurter(locales[i].v, p.v); }
+    for (const p of locales) { for (const i of p.v.impacts) if (Math.hypot(i.x - camera.position.x, i.z - camera.position.z) < 160) effets.choc(i, p.v); p.v.impacts.length = 0; }
     if (tFini > 0 && (tFini -= dt) <= 0) pause(true);
   }
 
@@ -142,7 +144,7 @@
     }
     const vit = Math.abs(v.vitesse), vise = Math.hypot(v.vx, v.vz) > 4 && v.vitesse > 0 ? e.cap + angleCourt(Math.atan2(v.vx, v.vz) - e.cap) * .45 : e.cap;
     if (dt >= 1) { cam.cap = e.cap; cam.y = e.y; cam.d = 5.6; } cam.cap += angleCourt(vise - cam.cap) * (1 - Math.exp(-dt * 6)); cam.y += (e.y - cam.y) * (1 - Math.exp(-dt * 11));
-    cam.d += (5.35 + Math.min(1, vit / 70) * .9 + (v.turbo ? .75 : 0) - cam.d) * (1 - Math.exp(-dt * 3)); secousse += ((v.turbo ? .010 : 0) + v.choc * .22 + (v.surface !== "asphalte" ? vit * .0011 : vit * .00010) - secousse) * Math.min(1, dt * 12);
+    cam.d += (5.35 + Math.min(1, vit / 70) * .9 + (v.turbo ? .75 : 0) - cam.d) * (1 - Math.exp(-dt * 3)); if (v.choc > .25) cam.d = Math.max(4.1, cam.d - v.choc * dt * 14); /* au choc, la caméra continue sur sa lancée */ secousse += ((v.turbo ? .010 : 0) + v.choc * .30 + (v.surface !== "asphalte" ? vit * .0011 : vit * .00010) - secousse) * Math.min(1, dt * 12);
     const hx = Math.sin(temps * 61) * secousse, hy = Math.sin(temps * 53 + 1) * secousse, s = Math.sin(e.cap), c = Math.cos(e.cap); let fov = 56 + Math.min(1, vit / 75) * 13 + (v.turbo ? 8 : 0); if (camera.aspect < 1) fov += 14;
     if (camMode < 2) { const d = cam.d * (camMode ? 1.45 : 1), h = camMode ? 2.6 : 1.72, S = Math.sin(cam.cap), C = Math.cos(cam.cap); camera.position.set(e.x - S * d + hx, cam.y + h + hy, e.z - C * d); const sol = Terrain.sol(camera.position.x, camera.position.z, v.indice) + .55; if (camera.position.y < sol) camera.position.y = sol; A.set(e.x + S * 3.4 + hx, cam.y + .98 + hy, e.z + C * 3.4); camera.up.set(0, 1, 0); camera.lookAt(A); }
     else { const f = camMode === 2 ? .62 : 2.25, h = camMode === 2 ? 1.17 : .55, t = v.tangage; camera.position.set(e.x + s * f, e.y + h + Math.sin(t) * f + hy * .4, e.z + c * f); A.set(e.x + s * (f + 10), e.y + h - .25 + Math.sin(t) * (f + 10) + hy, e.z + c * (f + 10)); camera.up.set(-Math.sin(v.roulis) * c, 1, Math.sin(v.roulis) * s); camera.lookAt(A); camera.up.set(0, 1, 0); fov += 6; }
@@ -165,7 +167,7 @@
       p.vue.poser(e, dt, temps, camera); if (dt > 0 && etat !== "menu" && Math.hypot(v.x - camera.position.x, v.z - camera.position.z) < 130) effets.voiture(p.id, v, dt);
     }
     if (dt > 0 || etat === "menu") placerCamera(dt || 1e-3, eMoi); moi.vue.groupe.visible = camMode < 2 || etat === "menu";
-    Vegetation.suivre(camera, temps); effets.mettreAJour(dt, rendu.hauteur); const d = camera.getWorldDirection(B); ciel.suivre(camera.position.x + d.x * 34, moi.v.y, camera.position.z + d.z * 34);
+    Vegetation.animer(dt); Decor.animer(dt); ciel.regler(Terrain.desert(moi.v.x, moi.v.z), dt || .016, temps, rendu.coupe); for (const p of participants) p.vue.etat.phares.value = melange(.45, 1, METEO.value); Vegetation.suivre(camera, temps); effets.mettreAJour(dt, rendu.hauteur, moi.v); const d = camera.getWorldDirection(B); ciel.suivre(camera.position.x + d.x * 34, moi.v.y, camera.position.z + d.z * 34);
     son.conduire(moi.v, moi.gaz || 0, etat !== "menu" && !enPause); scene.updateMatrixWorld(); rendu.image(scene, camera, eMoi, moi.vue.groupe.matrixWorld, etat === "menu" ? 0 : dt, temps);
     if (etat !== "menu" && (hud += dt) > .07) { hud = 0; afficher(); }
   }
@@ -179,7 +181,7 @@
   function image(t) {
     if (!manuel) requestAnimationFrame(image); const dt = Math.min(.1, Math.max(0, (t - avant) / 1000)); avant = t; if (manuel) return; dessiner(avancer(dt)); nImages++;
     if (t - depuis > 1000) { const ips = nImages * 1000 / (t - depuis); $("ips").textContent = `${Math.round(ips)} images/s · netteté ${Math.round(rendu.echelle * 100)} %`; if (!document.hidden && t - depuis < 2500) {
-        rendu.surveiller(ips); lenteur = ips < 27 && rendu.echelle <= REGLAGES.resolutionMini + .01 ? lenteur + 1 : 0;
+        rendu.surveiller(ips); lenteur = ips < 27 && rendu.echelle <= rendu.mini + .01 ? lenteur + 1 : 0;
         if (lenteur === 6 && voulue === "auto" && nomQ !== "bas") { stock.ecrire("lent", true); message("Le jeu est lent sur cet ordinateur. Recharge la page : les graphismes passeront au niveau Bas.", 7); }
       } nImages = 0; depuis = t; }
   }
@@ -192,5 +194,5 @@
   avant = performance.now(); requestAnimationFrame(image);
 
   // Accès depuis la console (F12) et pour les essais automatiques.
-  window.JEU = { get moi() { return moi; }, get participants() { return participants; }, get etat() { return etat; }, get chrono() { return chrono; }, demarrer, solo, balade, menu, avancer, dessiner, rendu, camera, scene, reseau, son, ordre, ia, profil, recadrer() { reste = 0; placerCamera(1); rendu.coupe = true; }, arreter() { manuel = true; }, reprendre() { manuel = false; avant = performance.now(); requestAnimationFrame(image); }, set vue(n) { camMode = n; }, pilote(n = 1) { moi.pilote = new Pilote(moi.v, n, 9); const l = Commandes.lire; Commandes.lire = () => moi.pilote ? moi.pilote.commandes(PAS, temps, participants.map(p => p.v), 0) : l(); } };
+  window.JEU = { meteo: ciel.forcee, get moi() { return moi; }, get participants() { return participants; }, get etat() { return etat; }, get chrono() { return chrono; }, demarrer, solo, balade, menu, avancer, dessiner, rendu, camera, scene, reseau, son, ordre, ia, profil, recadrer() { reste = 0; placerCamera(1); rendu.coupe = true; }, arreter() { manuel = true; }, reprendre() { manuel = false; avant = performance.now(); requestAnimationFrame(image); }, set vue(n) { camMode = n; }, pilote(n = 1) { moi.pilote = new Pilote(moi.v, n, 9); const l = Commandes.lire; Commandes.lire = () => moi.pilote ? moi.pilote.commandes(PAS, temps, participants.map(p => p.v), 0, moi.suivi) : l(); } };
 })();

@@ -6,7 +6,7 @@
   <title>Grand Virage</title>
   <meta name="description" content="Course de voitures en monde ouvert, seul ou à plusieurs, dans le navigateur.">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23b3230f'/><path d='M7 26C7 14 14 8 26 8' stroke='%23f2ead8' stroke-width='6' fill='none'/></svg>">
-  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/style.css?v=4">
 </head>
 <body>
   <canvas id="jeu"></canvas>
@@ -64,6 +64,7 @@
     <div class="volet" id="options" hidden>
       <h2>Réglages</h2>
       <div class="ligne"><span>Graphismes</span><div class="choix" id="qualite"></div></div>
+      <div class="ligne"><span>Netteté</span><div class="choix" id="nettete"></div></div>
       <div class="ligne"><span>Flou de vitesse</span><div class="choix" id="flou"></div></div>
       <p id="noteQualite"></p>
       <table>
@@ -96,25 +97,25 @@
   </div>
 
   <!-- L'ordre compte : chaque fichier utilise ceux qui le précèdent. -->
-  <script src="lib/three.min.js"></script>
-  <script src="lib/peerjs.min.js"></script>
-  <script src="js/reglages.js"></script>
-  <script src="js/bruit.js"></script>
-  <script src="js/commandes.js"></script>
-  <script src="js/textures.js"></script>
-  <script src="js/atmosphere.js"></script>
-  <script src="js/piste.js"></script>
-  <script src="js/terrain.js"></script>
-  <script src="js/vegetation.js"></script>
-  <script src="js/decor.js"></script>
-  <script src="js/modele-voiture.js"></script>
-  <script src="js/voiture.js"></script>
-  <script src="js/ia.js"></script>
-  <script src="js/effets.js"></script>
-  <script src="js/rendu.js"></script>
-  <script src="js/son.js"></script>
-  <script src="js/reseau.js"></script>
-  <script src="js/interface.js"></script>
-  <script src="js/main.js"></script>
+  <script src="lib/three.min.js?v=4"></script>
+  <script src="lib/peerjs.min.js?v=4"></script>
+  <script src="js/reglages.js?v=4"></script>
+  <script src="js/bruit.js?v=4"></script>
+  <script src="js/commandes.js?v=4"></script>
+  <script src="js/textures.js?v=4"></script>
+  <script src="js/atmosphere.js?v=4"></script>
+  <script src="js/piste.js?v=4"></script>
+  <script src="js/terrain.js?v=4"></script>
+  <script src="js/vegetation.js?v=4"></script>
+  <script src="js/decor.js?v=4"></script>
+  <script src="js/modele-voiture.js?v=4"></script>
+  <script src="js/voiture.js?v=4"></script>
+  <script src="js/ia.js?v=4"></script>
+  <script src="js/effets.js?v=4"></script>
+  <script src="js/rendu.js?v=4"></script>
+  <script src="js/son.js?v=4"></script>
+  <script src="js/reseau.js?v=4"></script>
+  <script src="js/interface.js?v=4"></script>
+  <script src="js/main.js?v=4"></script>
 </body>
 </html>

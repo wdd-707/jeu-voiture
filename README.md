@@ -10,6 +10,7 @@ Jeu de course en monde ouvert, en 3D, jouable dans le navigateur : contre l'ordi
 - Un circuit en boucle de 3,5 km, avec départ, tours, chronos et classement.
 - Jusqu'à 4 adversaires contrôlés par l'ordinateur, sur 3 niveaux.
 - Jusqu'à 5 voitures dans une partie entre amis, par un simple lien.
+- Une météo par région : soleil bas dans le désert, pluie, nuages et brume en forêt.
 - 3 voitures originales, 8 couleurs, et un turbo qui se vide et se recharge.
 
 ## Commandes
@@ -45,7 +46,11 @@ Les navigateurs se connectent directement entre eux (WebRTC). Le serveur public 
 | Occlusion ambiante, flou de vitesse, halo, tons ACES | `js/rendu.js` |
 | Forêt, herbe, rochers | `js/vegetation.js` |
 
-Quatre niveaux de qualité. La résolution s'adapte à la puissance de l'ordinateur ; le pourcentage de netteté est affiché en haut à droite.
+Quatre niveaux de qualité. Le réglage « Netteté » fixe la résolution minimale ; le pourcentage utilisé est affiché en haut à droite.
+
+## Physique des chocs
+
+Chaque voiture est un rectangle rigide de 1400 kg. Un choc est une impulsion appliquée au point de contact : elle change la vitesse et la rotation, et presque toute l'énergie est absorbée (2 à 12 % de rebond). Les cactus, panneaux et pneus sont renversés.
 
 ## Autres fichiers
 

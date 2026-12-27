@@ -2,15 +2,23 @@
 // celle de la brume : les montagnes lointaines se fondent donc naturellement dans l'horizon.
 const SOLEIL = new THREE.Vector3(...REGLAGES.monde.soleil).normalize();
 
+// Météo : 0 = soleil du désert, 1 = pluie sur la forêt. Partagée par tous les matériaux.
+// (Dans les matériaux de Three.js, elle voyage dans les champs « near » et « far » du brouillard.)
+const METEO = { value: 0 }, HORLOGE = { value: 0 };
+
 const GLSL_CIEL = /* glsl */`
+  uniform float fogNear, fogFar; // météo et temps qui passe
   const vec3 DIR_SOLEIL = vec3(${SOLEIL.toArray().map(v => v.toFixed(5)).join(",")});
-  vec3 cielBase(vec3 d) {
+  vec3 cielBase(vec3 d, float pluie) {
     float h = max(d.y, 0.0);
     vec3 c = mix(vec3(0.115, 0.235, 0.50), vec3(0.66, 0.67, 0.68), exp(-h * 5.5));
     c = mix(c, vec3(1.0, 0.74, 0.50), exp(-h * 11.0) * 0.45);
     float s = max(dot(d, DIR_SOLEIL), 0.0);
-    return c + vec3(1.0, 0.62, 0.32) * (0.38 * pow(s, 5.0) + 0.9 * pow(s, 48.0));
-  }`;
+    c += vec3(1.0, 0.62, 0.32) * (0.38 * pow(s, 5.0) + 0.9 * pow(s, 48.0));
+    vec3 g = mix(vec3(0.085, 0.100, 0.122), vec3(0.265, 0.300, 0.335), exp(-h * 3.2)) + vec3(0.10, 0.085, 0.06) * pow(s, 3.0);
+    return mix(c, g, pluie);
+  }
+  vec3 cielBase(vec3 d) { return cielBase(d, fogNear); }`;
 
 // Brume « volumétrique » : dense près du sol, rare en altitude. On calcule la quantité de brume
 // traversée entre la caméra et chaque point. Ce code remplace le brouillard simple de Three.js,
@@ -26,13 +34,13 @@ Object.assign(THREE.ShaderChunk, {
     varying vec3 vMonde;
     ${GLSL_CIEL}
     // Lumière indirecte approchée : ciel au-dessus, sol éclairé en dessous. Bien moins coûteux qu'une vraie image du décor.
-    vec3 ambiance(vec3 N) { return mix(vec3(0.24, 0.19, 0.14), vec3(0.43, 0.47, 0.56), N.y * 0.5 + 0.5) + vec3(0.14, 0.09, 0.05) * max(dot(N, DIR_SOLEIL), 0.0); }
+    vec3 ambiance(vec3 N) { return mix(mix(vec3(0.095, 0.100, 0.085), vec3(0.235, 0.262, 0.290), N.y * 0.5 + 0.5), mix(vec3(0.24, 0.19, 0.14), vec3(0.43, 0.47, 0.56), N.y * 0.5 + 0.5) + vec3(0.14, 0.09, 0.05) * max(dot(N, DIR_SOLEIL), 0.0), 1.0 - fogNear); }
     vec3 brumer(vec3 c, vec3 p) {
       vec3 v = p - cameraPosition; float l = length(v); vec3 d = v / l;
       const float K = 0.016;
       float t = v.y * K;
       float moyenne = abs(t) > 0.001 ? (1.0 - exp(-t)) / t : 1.0;
-      float densite = 0.00085 * exp(-max(cameraPosition.y, -20.0) * K) * moyenne + 0.00009;
+      float densite = mix(0.00085, 0.0030, fogNear) * exp(-max(cameraPosition.y, -20.0) * K) * moyenne + mix(0.00009, 0.00062, fogNear);
       vec3 b = cielBase(normalize(vec3(d.x, max(d.y, 0.0) * 0.6 + 0.02, d.z)));
       return mix(c, b, 1.0 - exp(-l * densite));
     }
@@ -46,10 +54,10 @@ const Atmosphere = (() => {
   const SOMMETS_PLEIN = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 
   // Le ciel nuageux est peint une seule fois dans une image, puis réutilisé.
-  function peindre(rendu) {
+  function peindre(rendu, pluie) {
     const image = new THREE.WebGLRenderTarget(3072, 768, { type: THREE.HalfFloatType, depthBuffer: false, wrapS: THREE.RepeatWrapping });
     Outils.dessiner(rendu, image, new THREE.ShaderMaterial({
-      vertexShader: SOMMETS_PLEIN,
+      vertexShader: SOMMETS_PLEIN, uniforms: { fogNear: { value: pluie }, fogFar: { value: 0 } },
       fragmentShader: `varying vec2 vUv; ${GLSL_CIEL}
         float h(vec3 p){ p = fract(p * 0.3183 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
         float n(vec3 x){ vec3 i = floor(x), f = fract(x); f = f*f*(3.0-2.0*f);
@@ -72,6 +80,9 @@ const Atmosphere = (() => {
           float bord = smoothstep(0.015, 0.16, d.y);
           c = mix(c, clair, voile * bord);
           c = mix(c, nuage, nu * bord * 0.92);
+          if (fogNear > 0.5) { // plafond de nuages bas : masses sombres et trouées plus claires
+            float m = fbm(p * 0.55 + deforme * 1.8), fi = fbm(p * 1.9 + deforme * 2.4); c = cielBase(d);
+            c *= mix(0.42, 1.55, smoothstep(0.26, 0.74, m * 0.72 + fi * 0.28)) * mix(1.0, 0.92, bord); c = mix(c, vec3(0.42, 0.45, 0.47), smoothstep(0.60, 0.82, m) * 0.55 * bord); c = mix(cielBase(d), c, smoothstep(0.0, 0.10, d.y)); }
           gl_FragColor = vec4(c, 1.0);
         }`
     }));
@@ -79,24 +90,25 @@ const Atmosphere = (() => {
   }
 
   function creer(rendu, scene) {
-    const uniforms = { ciel: { value: peindre(rendu) }, disque: { value: 0 } };
+    const uniforms = { ciel: { value: peindre(rendu, 0) }, orage: { value: peindre(rendu, 1) }, disque: { value: 0 }, fogNear: METEO, fogFar: HORLOGE };
     const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), new THREE.ShaderMaterial({
-      side: THREE.BackSide, depthWrite: false, depthTest: false, uniforms,
-      vertexShader: `varying vec3 vD; void main(){ vD = position; vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position * 100.0, 1.0); gl_Position = p; }`,
-      fragmentShader: `varying vec3 vD; uniform sampler2D ciel; uniform float disque; ${GLSL_CIEL}
+      side: THREE.BackSide, depthWrite: false, uniforms,
+      vertexShader: `varying vec3 vD; void main(){ vD = position; vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position * 100.0, 1.0); p.z = p.w * 0.999999; gl_Position = p; }`,
+      fragmentShader: `varying vec3 vD; uniform sampler2D ciel, orage; uniform float disque; ${GLSL_CIEL}
         void main(){
           vec3 d = normalize(vD);
           float el = asin(clamp(d.y, 0.0, 1.0)) / 1.5708;
-          vec3 c = textureLod(ciel, vec2(atan(d.x, d.z) / 6.2831853 + 0.5, sqrt(el) * 0.998 + 0.001), 0.0).rgb;
+          vec2 uc = vec2(atan(d.x, d.z) / 6.2831853 + 0.5, sqrt(el) * 0.998 + 0.001); vec3 c = mix(textureLod(ciel, uc, 0.0).rgb, textureLod(orage, uc + vec2(fogFar * 0.0006, 0.0), 0.0).rgb, fogNear);
           c = mix(vec3(0.20, 0.17, 0.12), c, smoothstep(-0.06, -0.005, d.y));
           float s = dot(d, DIR_SOLEIL);
-          c += disque * vec3(1.0, 0.8, 0.55) * 26.0 * smoothstep(0.99985, 0.99994, s);
+          c += disque * (1.0 - fogNear) * vec3(1.0, 0.8, 0.55) * 26.0 * smoothstep(0.99985, 0.99994, s);
           gl_FragColor = vec4(c, 1.0);
         }`
     }));
-    dome.frustumCulled = false; dome.renderOrder = -10; dome.layers.enable(1);
+    dome.frustumCulled = false; dome.renderOrder = 50; // peint en dernier, seulement là où rien ne cache le ciel
+     dome.layers.enable(1);
     scene.add(dome);
-    scene.fog = new THREE.Fog(0xffffff, 1, 2);
+    scene.fog = new THREE.Fog(0xffffff, 0, 0);
 
     const soleil = new THREE.DirectionalLight(0xffd9ac, 9.5);
     soleil.castShadow = true; soleil.layers.enable(1);
@@ -114,13 +126,21 @@ const Atmosphere = (() => {
       soleil.target.updateMatrixWorld();
     }
     // Lumière du décor (reflets et lumière indirecte), photographiée depuis le bord de la route.
+    // Une photo par région : la carrosserie reflète la forêt en forêt, le désert dans le désert.
+    const photos = [];
     function photographier(position) {
-      const pmrem = new THREE.PMREMGenerator(rendu);
-      scene.environment = pmrem.fromScene(scene, 0, 0.5, 6000, { position, size: 256 }).texture;
-      pmrem.dispose();
-      uniforms.disque.value = 1;
+      uniforms.disque.value = 0; scene.environment = null; appliquer(photos.length ? 1 : 0); const pmrem = new THREE.PMREMGenerator(rendu);
+      photos.push(pmrem.fromScene(scene, 0, 0.5, 6000, { position, size: 256 }).texture); scene.environment = photos[0];
+      pmrem.dispose(); uniforms.disque.value = 1;
     }
-    return { soleil, suivre, photographier };
+    // Le temps change selon l'endroit : soleil dans le désert, pluie et brume en forêt.
+    const chaud = new THREE.Color(0xffd9ac), froid = new THREE.Color(0xb9c8d6), forcee = { v: null };
+    function appliquer(m) { METEO.value = scene.fog.near = m; soleil.intensity = melange(9.5, 1.25, m); soleil.color.copy(chaud).lerp(froid, m); }
+    function regler(desert, dt, temps, immediat) {
+      const but = forcee.v ?? 1 - lisse(.30, .72, desert), k = immediat ? 1 : 1 - Math.exp(-dt * .55); appliquer(Math.abs(but - METEO.value) < .002 ? but : METEO.value + (but - METEO.value) * k); HORLOGE.value = scene.fog.far = temps % 1000;
+      if (photos.length > 1) scene.environment = photos[METEO.value > .5 ? 1 : 0]; scene.environmentIntensity = METEO.value > .5 ? 1.15 : melange(1, .45, METEO.value * 2);
+    }
+    return { soleil, suivre, photographier, regler, appliquer, forcee };
   }
   return { creer };
 })();

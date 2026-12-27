@@ -105,12 +105,12 @@ const Terrain = (() => {
       .replace("#include <normal_fragment_maps>", `
         float creux = 1.0;
         #ifdef DETAILS
-        if (loin < 120.0) {
+        if (loin < 170.0) {
           vec4 q = vec4(0.5, 0.5, 1.0, 1.0);
           if (vert) q = max(pF, gravier) < 0.5 ? textureGrad(nHerbe, uh, dx / 5.0, dy / 5.0) : textureGrad(nForet, uf, dx / 4.3, dy / 4.3);
           if (ocre) q = mix(q, textureGrad(nSable, us, dx / 6.5, dy / 6.5), pS);
           if (roc) q = mix(q, textureGrad(nRoche, ur, rx, ry), pR);
-          float force = 1.0 - smoothstep(60.0, 120.0, loin);
+          float force = 1.0 - smoothstep(90.0, 170.0, loin);
           normal = normalize(normal + (viewMatrix * vec4((q.x * 2.0 - 1.0) * force, 0.0, (q.y * 2.0 - 1.0) * force, 0.0)).xyz * 1.1);
           creux = mix(1.0, q.w, force);
         }
@@ -158,9 +158,19 @@ const Terrain = (() => {
     return groupe;
   }
 
+  // Relief très simplifié, visible uniquement dans le reflet de l'eau : sans lui, l'eau montrait le ciel à la place des collines.
+  function maillageReflet() {
+    const g = [], c = [], ind = [], ajout = (x, y, z, n) => { const d = desert(x, z), l = Math.max(0, n.dot(SOLEIL)) * 2.6, nei = lisse(430, 640, y), a = [melange(.105, .43, d), melange(.115, .29, d), melange(.040, .16, d)].map(v => melange(v, .8, nei)); g.push(x, y, z); c.push(a[0] * (l + .5), a[1] * (l * .80 + .52), a[2] * (l * .58 + .56)); };
+    const grillage = (n, pas, orig, h, saute) => { const b = g.length / 3, N = new THREE.Vector3(); for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) { const x = orig + i * pas, z = orig + j * pas; N.set(h(x - pas / 2, z) - h(x + pas / 2, z), pas, h(x, z - pas / 2) - h(x, z + pas / 2)).normalize(); ajout(x, h(x, z) - (distanceRoute(x, z) < 26 && !saute ? 1.6 : .3), z, N); }
+      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { if (saute && Math.max(Math.abs(orig + (i + .5) * pas), Math.abs(orig + (j + .5) * pas)) < demi - pas) continue; const k = b + j * (n + 1) + i; ind.push(k, k + n + 1, k + 1, k + 1, k + n + 1, k + n + 2); } };
+    grillage(96, 16, -demi, relief, false); grillage(56, 200, -5600, naturel, true);
+    const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(g, 3)); geo.setAttribute("color", new THREE.Float32BufferAttribute(c, 3)); geo.setIndex(ind);
+    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true })); m.layers.set(1); m.frustumCulled = false; m.onBeforeRender = () => m.material.color.setScalar(1 - .70 * METEO.value); return m;
+  }
+
   // Matériau de la route : asphalte, lignes, traces de pneus, zones mouillées et reflets.
   function materiauRoute(tex, details, reflet) {
-    const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+    const m = new THREE.MeshLambertMaterial({ polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
     m.defines = { ...m.defines, ...(details && { DETAILS: 1 }), ...(reflet.actif && { REFLET: 1 }) };
     m.onBeforeCompile = s => {
       Object.assign(s.uniforms, uniformes, { cAsp: { value: tex.asphalte.c }, nAsp: { value: tex.asphalte.n }, cSab: { value: tex.sable.c }, cFor: { value: tex.foret.c }, taches: { value: tex.taches } }, reflet.uniformes);
@@ -174,6 +184,7 @@ const Terrain = (() => {
         float bande(float x, float l){ float w = fwidth(x) + 0.004; return 1.0 - smoothstep(l - w, l + w, abs(x)); }
         void main() {`)
       .replace("#include <map_fragment>", `
+        vec3 N1 = normalize(inverseTransformDirection(normalize(vNormal), viewMatrix));
         float d = vR.x, ad = abs(d), q = vR.y, sec = vR.w; vec2 P = vMonde.xz;
         float loin = length(vMonde - cameraPosition);
         vec4 mq = texture2D(masque, P / ${(2 * demi).toFixed(1)} + 0.5);
@@ -206,12 +217,11 @@ const Terrain = (() => {
         // Eau : la rugosité sépare la route mouillée (lisse) de la route sèche (mate)
         
         float humide = smoothstep(0.30, 0.75, (1.0 - sec) * 0.62 + (texture2D(taches, P / 208.0 + 0.2).r - 0.5) * 1.6) * (1.0 - sec);
-        float flaque = humide * smoothstep(0.545, 0.60, plaq * 0.72 + (0.5 - t.a) * 0.10 + humide * 0.10 + exp(-pow((ad - 1.9) / 0.7, 2.0)) * 0.05 + smoothstep(4.0, 6.4, ad) * 0.05) * (1.0 - vib) * (1.0 - mord);
-        humide *= 1.0 - mord * 0.7;
+        float flaque = humide * smoothstep(0.545, 0.60, plaq * 0.72 + (0.5 - t.a) * 0.10 + humide * 0.10 + exp(-pow((ad - 1.9) / 0.7, 2.0)) * 0.05 + smoothstep(4.0, 6.4, ad) * 0.05) * (1.0 - vib) * (1.0 - mord) * (1.0 - smoothstep(5.9, 6.5, ad));
+        humide = max(humide, fogNear * 0.45 * (1.0 - sec)); humide *= 1.0 - mord * 0.7;
         col *= mix(1.0, 0.52, humide * (1.0 - 0.6 * peinture));
         diffuseColor.rgb = col;
         float ombreLoin = mix(1.0, mq.g, smoothstep(45.0, 75.0, loin));`)
-      .replace("#include <roughnessmap_fragment>", `float roughnessFactor = mix(mix(0.90, 0.42, humide), 0.045, flaque); roughnessFactor = mix(roughnessFactor, 0.95, mord);`)
       .replace("#include <normal_fragment_maps>", `
         vec2 rel = vec2(0.0); float creux = 1.0;
         #ifdef DETAILS
@@ -220,22 +230,31 @@ const Terrain = (() => {
           normal = normalize(normal + (viewMatrix * vec4(rel.x, 0.0, rel.y, 0.0)).xyz * mix(0.34, 0.03, flaque)); }
         #endif`)
       .replace("#include <lights_fragment_end>", `#include <lights_fragment_end>
-        reflectedLight.directDiffuse *= ombreLoin; reflectedLight.directSpecular *= ombreLoin;
-        reflectedLight.indirectDiffuse *= creux * mix(0.6, 1.0, mq.g);
-        reflectedLight.indirectSpecular *= mix(0.35, 1.0, max(flaque, humide * 0.8)) * mix(0.45, 1.0, mq.g);`)
+        reflectedLight.directDiffuse *= ombreLoin;
+        reflectedLight.indirectDiffuse += diffuseColor.rgb * ambiance(N1) * creux * mix(0.6, 1.0, mq.g);`)
       .replace("#include <opaque_fragment>", `
-        #ifdef REFLET
-        { // Reflet plan : la scène vue dans un miroir posé sur la route, sous la voiture
-          float eau = max(flaque, humide * 0.42); float portee = 1.0 - smoothstep(22.0, 48.0, distance(P, centreReflet.xz));
-          if (eau * portee > 0.01) {
-            vec4 pr = matReflet * vec4(vMonde, 1.0); vec2 ur = pr.xy / pr.w + rel * mix(0.022, 0.004, flaque);
-            float fr = 0.035 + 0.965 * pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 4.2);
-            vec3 im = texture2D(imageReflet, ur).rgb;
-            if (flaque < 0.6) im = (im + texture2D(imageReflet, ur + vec2(0.0, 0.012)).rgb + texture2D(imageReflet, ur - vec2(0.004, 0.02)).rgb + texture2D(imageReflet, ur + vec2(0.004, 0.03)).rgb) * 0.25;
-            outgoingLight = mix(outgoingLight, im, clamp(fr * 1.35, 0.0, 0.9) * eau * portee);
-          }
+        vec2 onde = vec2(0.0);
+        if (fogNear > 0.05 && loin < 26.0) for (int k = 0; k < 2; k++) { // ronds dans l'eau, sous la pluie
+          vec2 q2 = P * (k == 0 ? 3.1 : 4.7) + float(k) * 17.3, ce = floor(q2); float h0 = fract(sin(dot(ce, vec2(41.3, 289.1))) * 43758.5), ph = fract(fogFar * 1.5 + h0 * 7.0); vec2 f2 = fract(q2) - 0.5 - (vec2(h0, fract(h0 * 57.0)) - 0.5) * 0.4;
+          float ra = length(f2); onde += normalize(f2 + 1e-4) * sin((ra - ph * 0.45) * 52.0) * smoothstep(0.09, 0.0, abs(ra - ph * 0.45)) * (1.0 - ph); }
+        onde *= fogNear * max(flaque, humide * 0.5) * smoothstep(26.0, 12.0, loin);
+        { // Ce que l'eau renvoie : le vrai décor près de la voiture ; plus loin, une estimation (arbres sombres en bas, ciel en haut)
+          vec3 vu = normalize(cameraPosition - vMonde), nm = normalize(N1 + vec3(rel.x, 0.0, rel.y) * mix(0.30, 0.04, flaque) + vec3(onde.x, 0.0, onde.y) * 0.16), rf = reflect(-vu, nm);
+          float fr = 0.03 + 0.97 * pow(1.0 - clamp(dot(vu, nm), 0.0, 1.0), 4.6), eau = max(flaque, humide * 0.42);
+          float boise = 0.10 + 0.20 * mq.b + 0.05 * sin(P.x * 0.31) * sin(P.y * 0.27);
+          vec3 fond = mix(vec3(0.36, 0.29, 0.20), vec3(0.085, 0.105, 0.060) * (1.0 - 0.62 * fogNear), 1.0 - sec), im = mix(fond, cielBase(rf) * vec3(0.72, 0.78, 0.86), smoothstep(boise, boise + 0.22, rf.y));
+          #ifdef REFLET
+            float portee = 1.0 - smoothstep(38.0, 75.0, distance(P, centreReflet.xz));
+            if (eau * portee > 0.01) {
+              vec4 pr = matReflet * vec4(vMonde, 1.0); vec2 ur = pr.xy / pr.w + rel * mix(0.022, 0.004, flaque) + onde * 0.022; vec3 vrai = texture2D(imageReflet, ur).rgb;
+              if (flaque < 0.6) vrai = (vrai + texture2D(imageReflet, ur + vec2(0.0, 0.012)).rgb + texture2D(imageReflet, ur - vec2(0.004, 0.02)).rgb + texture2D(imageReflet, ur + vec2(0.004, 0.03)).rgb) * 0.25;
+              im = mix(im, vrai, portee * smoothstep(0.0, 0.10, ur.y) * step(ur.y, 1.0));
+            }
+          #endif
+          float lum = dot(reflectedLight.directDiffuse, vec3(1.0)) / max(dot(diffuseColor.rgb, vec3(1.0)), 0.001); // soleil présent ou ombre
+          vec3 mi = normalize(vu + DIR_SOLEIL); float eclat = pow(max(dot(nm, mi), 0.0), mix(70.0, 900.0, flaque)) * mix(0.25, 14.0, flaque);
+          outgoingLight = mix(outgoingLight, im, clamp(fr * mix(0.22, 1.25, eau), 0.0, 0.85)) + vec3(1.0, 0.78, 0.52) * eclat * min(lum, 1.0) * (1.0 - fogNear) * (0.12 + eau) * (1.0 - mord);
         }
-        #endif
         #include <opaque_fragment>`);
     };
     m.customProgramCacheKey = () => "route" + (details ? 1 : 0) + (reflet.actif ? 1 : 0);
@@ -291,5 +310,5 @@ const Terrain = (() => {
   }
   const distanceRoute = (x, z) => proche[borner(Math.round((z + demi) / maille), 0, G - 1) * G + borner(Math.round((x + demi) / maille), 0, G - 1)];
 
-  return { G, W, BORD, construire, relief, sol, desert, distanceRoute, materiauSol, maillageTerrain, materiauRoute, maillageRoute, creerMasque, imageHauteurs, uniformes };
+  return { G, W, BORD, construire, relief, sol, desert, distanceRoute, materiauSol, maillageTerrain, maillageReflet, materiauRoute, maillageRoute, creerMasque, imageHauteurs, uniformes };
 })();

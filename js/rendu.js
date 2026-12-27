@@ -5,7 +5,7 @@ class Rendu {
     this.q = q; this.echelle = 1; this.plafond = 1;
     const r = this.r = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance", stencil: false, depth: false });
     r.toneMapping = THREE.NoToneMapping; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.info.autoReset = false;
-    r.setPixelRatio(Math.min(devicePixelRatio || 1, q.densite)); this.echelle = .8; this.flou = true;
+    this.echelle = .8; this.flou = true;
     this.reflet = { actif: q.reflet > 0, uniformes: { imageReflet: { value: null }, matReflet: { value: new THREE.Matrix4() }, centreReflet: { value: new THREE.Vector3() } } };
     this.camReflet = new THREE.PerspectiveCamera(); this.camReflet.layers.set(1);
     this.avant = new THREE.Matrix4(); this.VP = new THREE.Matrix4(); this.exposition = 0.80;
@@ -33,8 +33,8 @@ class Rendu {
         float ry = R * P[1][1] / -p.z * 0.5; ry = min(ry, 0.16);
         for (int i = 0; i < 11; i++) { float k = (float(i) + 0.6) / 11.0, an = br + float(i) * 2.4; vec2 u = vUv + vec2(cos(an) * taille.y / taille.x, sin(an)) * ry * k; vec3 q = pos(u) - p; float l = dot(q, q); o += max(dot(q, n) - 0.02 - 0.004 * -p.z, 0.0) / (l + 0.06) * max(0.0, 1.0 - l / (R * R * 2.0)); }
         gl_FragColor = vec4(vec3(clamp(1.0 - o * 0.32, 0.0, 1.0)), 1.0); }`);
-    this.mFinal = M({ scene: null, halo: null, prof: null, ao: null, px: v2(), invVP: new THREE.Matrix4(), avant: new THREE.Matrix4(), auto: new THREE.Matrix4(), rect: new THREE.Vector4(), force: 0, expo: 0.8, temps: 0, vit: 0, loin: 1 }, `
-      uniform sampler2D scene, halo, prof, ao; uniform mat4 invVP, avant, auto; uniform vec4 rect; uniform float force, expo, temps, vit; uniform vec2 px;
+    this.mFinal = M({ scene: null, halo: null, prof: null, ao: null, px: v2(), invVP: new THREE.Matrix4(), avant: new THREE.Matrix4(), auto: new THREE.Matrix4(), rect: new THREE.Vector4(), force: 0, expo: 0.8, temps: 0, meteo: 0 }, `
+      uniform sampler2D scene, halo, prof, ao; uniform mat4 invVP, avant, auto; uniform vec4 rect; uniform float force, expo, temps, meteo; uniform vec2 px;
       vec3 aces(vec3 c){ // courbe de film ACES : garde des détails dans les zones très claires et très sombres
         const mat3 A = mat3(0.59719, 0.07600, 0.02840, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777), B = mat3(1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602);
         c = A * c; c = (c * (c + 0.0245786) - 0.000090537) / (c * (0.983729 * c + 0.4329510) + 0.238081); return clamp(B * c, 0.0, 1.0); }
@@ -52,10 +52,12 @@ class Rendu {
         #ifdef AO
           float o = 0.0; for (int y = 0; y < 3; y++) for (int x = 0; x < 3; x++) o += texture2D(ao, vUv + (vec2(x, y) - 1.0) * px * 2.0).r; c *= mix(1.0, o / 9.0, 0.85);
         #endif
-        c += texture2D(halo, vUv).rgb * 0.16;
+        c += texture2D(halo, vUv).rgb * 0.13;
         vec2 q = vUv - 0.5; c *= 1.0 - dot(q, q) * 0.55;
-        c = aces(c * expo * 1.55);
-        c = mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, 1.10); // un peu plus de couleur
+        c = aces(c * expo * mix(1.55, 2.75, meteo));
+        c = mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, mix(1.12, 0.98, meteo)); // couleurs chaudes au soleil, retenues sous la pluie
+        c = mix(c, c * c * (3.0 - 2.0 * c), mix(0.16, 0.34, meteo)); c = mix(c, c * vec3(0.93, 1.0, 1.05), meteo * 0.8); // contraste, puis teinte froide
+       
         c = mix(c * 12.92, 1.055 * pow(max(c, 1e-5), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
         c += (fract(sin(dot(gl_FragCoord.xy + temps * 61.0, vec2(12.9898, 78.233))) * 43758.5) - 0.5) * 0.004;
         gl_FragColor = vec4(c, dot(c, vec3(0.299, 0.587, 0.114))); }`, { FLOU: this.q.flou, ...(this.q.ao && { AO: 1 }) });
@@ -70,19 +72,19 @@ class Rendu {
           dir = clamp(dir / (min(abs(dir.x), abs(dir.y)) + re), -8.0, 8.0) * px;
           vec4 A = 0.5 * (T(vUv - dir / 6.0) + T(vUv + dir / 6.0)), B = A * 0.5 + 0.25 * (T(vUv - dir * 0.5) + T(vUv + dir * 0.5)); col = B.a < mi || B.a > ma ? A.rgb : B.rgb;
         }
-        vec3 n = T(vUv + vec2(0, -1) * px).rgb, s = T(vUv + vec2(0, 1) * px).rgb, e = T(vUv + vec2(1, 0) * px).rgb, o = T(vUv + vec2(-1, 0) * px).rgb;
-        vec3 bas = min(col, min(min(n, s), min(e, o))), haut = max(col, max(max(n, s), max(e, o)));
+        vec3 bas = min(col, min(min(a.rgb, b.rgb), min(c.rgb, d.rgb))), haut = max(col, max(max(a.rgb, b.rgb), max(c.rgb, d.rgb)));
         vec3 f = sqrt(clamp(min(bas, 1.0 - haut) / max(haut, 1e-3), 0.0, 1.0)) * -mix(0.08, 0.17, pique);
-        gl_FragColor = vec4(clamp((col + (n + s + e + o) * f) / (1.0 + 4.0 * f), 0.0, 1.0), 1.0); }`);
+        gl_FragColor = vec4(clamp((col + (a.rgb + b.rgb + c.rgb + d.rgb) * f) / (1.0 + 4.0 * f), 0.0, 1.0), 1.0); }`);
   }
 
   redimensionner() {
+    this.r.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.q.densite)); // relu à chaque fois : la densité change avec le zoom ou l'écran
     this.r.setSize(innerWidth, innerHeight, false); const t = this.r.getDrawingBufferSize(new THREE.Vector2()), w = Math.max(64, Math.round(t.x * this.echelle)), h = Math.max(64, Math.round(t.y * this.echelle));
     for (const c of [this.cible, this.cNet, this.cAO, this.cReflet, ...(this.halo || [])]) c && c.dispose();
     const HF = { type: THREE.HalfFloatType, depthBuffer: false };
     this.cible = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: this.q.msaa, depthTexture: new THREE.DepthTexture(w, h, THREE.UnsignedIntType) });
     this.cNet = new THREE.WebGLRenderTarget(w, h, { depthBuffer: false });
-    this.halo = []; for (let i = 0, a = w >> 1, b = h >> 1; i < this.q.halo && Math.min(a, b) > 6; i++, a >>= 1, b >>= 1) this.halo.push(new THREE.WebGLRenderTarget(a, b, HF));
+    this.halo = []; for (let i = 0, a = w >> 2, b = h >> 2; i < this.q.halo - 1 && Math.min(a, b) > 6; i++, a >>= 1, b >>= 1) this.halo.push(new THREE.WebGLRenderTarget(a, b, HF));
     if (this.q.ao) this.cAO = new THREE.WebGLRenderTarget(w >> 1, h >> 1, { depthBuffer: false });
     if (this.q.reflet) { this.cReflet = new THREE.WebGLRenderTarget(Math.round(w * this.q.reflet), Math.round(h * this.q.reflet), { type: THREE.HalfFloatType }); this.reflet.uniformes.imageReflet.value = this.cReflet.texture; }
     this.largeur = w; this.hauteur = h;
@@ -113,15 +115,16 @@ class Rendu {
     u.scene.value = this.cible.texture; u.halo.value = this.halo[0].texture; u.prof.value = this.cible.depthTexture; u.ao.value = this.cAO && this.cAO.texture; u.px.value.set(1 / this.largeur, 1 / this.hauteur);
     u.invVP.value.copy(this.VP).invert(); u.avant.value.copy(this.coupe ? this.VP : this.avant); this.coupe = false; if (matAuto) { u.auto.value.copy(matAuto).invert(); // rectangle de l'écran occupé par la voiture du joueur
       const p = new THREE.Vector3(), q = u.rect.value.set(9, 9, -9, -9); for (let i = 0; i < 8; i++) { p.set(i & 1 ? 1.12 : -1.12, i & 2 ? 1.5 : 0, i & 4 ? 2.6 : -2.6).applyMatrix4(matAuto).applyMatrix4(this.VP); q.x = Math.min(q.x, p.x * .5 + .5); q.y = Math.min(q.y, p.y * .5 + .5); q.z = Math.max(q.z, p.x * .5 + .5); q.w = Math.max(q.w, p.y * .5 + .5); } }
-    u.force.value = dt > 0 && this.flou ? 0.42 * Math.min(1.6, (1 / 60) / dt) : 0; u.expo.value = this.exposition; u.temps.value = temps % 10; D(this.cNet, this.mFinal); this.avant.copy(this.VP);
+    u.force.value = dt > 0 && this.flou ? 0.42 * Math.min(1.6, (1 / 60) / dt) : 0; u.expo.value = this.exposition; u.meteo.value = METEO.value; u.temps.value = temps % 10; D(this.cNet, this.mFinal); this.avant.copy(this.VP);
     const n = this.mNet.uniforms; n.t.value = this.cNet.texture; n.px.value.set(1 / this.largeur, 1 / this.hauteur); n.pique.value = this.echelle < .95 ? .45 : .2; D(null, this.mNet);
   }
 
-  // La résolution suit la puissance disponible, par petits pas, et reste toujours lisible.
+  // La résolution suit la puissance disponible, par petits pas, sans descendre sous la netteté choisie.
+  regler(nettete) { this.mini = REGLAGES.nettete[nettete] || .8; this.repos = 0; this.plafond = 1; this.echelle = Math.max(this.mini, .9); this.redimensionner(); }
   surveiller(ips) {
-    const { mini, confort } = REGLAGES.images, bas = REGLAGES.resolutionMini; let e = this.echelle; this.repos = Math.max(0, (this.repos || 0) - 1);
-    if (ips < mini) { this.plafond = e - .05; this.repos = 25; e -= ips < mini * .75 ? .12 : .06; } // trop lent : on descend, et on n'y revient pas avant 25 s
+    const { mini, confort } = REGLAGES.images; let e = this.echelle; this.repos = Math.max(0, (this.repos || 0) - 1);
+    if (ips < mini) { this.plafond = e - .05; this.repos = 25; e -= ips < mini * .75 ? .12 : .06; }
     else if (ips > confort && (this.repos === 0 || e + .05 <= this.plafond)) e += .05;
-    e = borner(e, bas, 1); if (Math.abs(e - this.echelle) > .01) { this.echelle = e; this.redimensionner(); }
+    e = borner(e, this.mini || .8, 1); if (Math.abs(e - this.echelle) > .01) { this.echelle = e; this.redimensionner(); }
   }
 }

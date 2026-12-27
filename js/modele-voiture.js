@@ -1,30 +1,31 @@
 // Dessin des voitures. Ce sont des modèles originaux : la carrosserie est une surface lisse
 // tendue sur des coupes successives, de l'arrière (z négatif) vers l'avant (z positif).
 const ModeleVoiture = (() => {
-  const RAYON = 0.335, AV = 1.30, AR = -1.24, ARCHE = 0.392;
+  const RAYON = 0.352, AV = 1.30, AR = -1.24, ARCHE = 0.402, ZF = 1.94, ZR = -2.00;
   const COULEURS = [
     { nom: "Rouge braise", c: 0x9e0b0b, m: 0.25 }, { nom: "Bleu nuit", c: 0x0a2a6b, m: 0.55 }, { nom: "Argent", c: 0x9aa0a5, m: 0.85 },
     { nom: "Orange cuivre", c: 0xc2410a, m: 0.45 }, { nom: "Vert forêt", c: 0x0b3a24, m: 0.5 }, { nom: "Blanc craie", c: 0xc9c7c0, m: 0.0 },
     { nom: "Noir encre", c: 0x0b0c0e, m: 0.4 }, { nom: "Jaune soleil", c: 0xd99a06, m: 0.15 }
   ];
+  // Chaque modèle est décrit par quelques profils : hauteur du toit, ligne d'épaule, largeur, plus ses options.
   const MODELES = [
-    { nom: "Alizé", type: "Coupé grand tourisme", vitesse: 1, acceleration: 1, adherence: 1, aileron: 0,
-      toit: [[-2.15, .84], [-1.8, .935], [-1.2, 1.085], [-.6, 1.215], [-.1, 1.255], [.3, 1.205], [.7, 1.03], [1.05, .85], [1.5, .765], [1.9, .665], [2.15, .55]],
-      ceinture: [[-2.15, .78], [-1.7, .885], [-1.15, .895], [-.4, .83], [.5, .795], [1.2, .785], [1.7, .69], [2.15, .53]],
-      large: [[-2.15, .85], [-1.6, .945], [-1.2, .965], [-.6, .90], [0, .872], [.6, .885], [1.25, .925], [1.7, .90], [2.0, .82], [2.15, .72]],
-      parebrise: [.24, 1.02], lunette: [-1.62, -.62], vitre: [-1.08, .74], gb: .69, gt: .52 },
-    { nom: "Sirocco R", type: "Piste, gros appui", vitesse: .965, acceleration: 1.04, adherence: 1.08, aileron: 1,
-      toit: [[-2.15, .83], [-1.8, .90], [-1.3, 1.02], [-.7, 1.18], [-.2, 1.225], [.2, 1.185], [.65, 1.01], [1.05, .825], [1.5, .74], [1.9, .63], [2.15, .50]],
-      ceinture: [[-2.15, .80], [-1.7, .90], [-1.15, .905], [-.4, .81], [.5, .775], [1.2, .79], [1.7, .67], [2.15, .49]],
-      large: [[-2.15, .89], [-1.6, .985], [-1.2, 1.0], [-.6, .90], [0, .865], [.6, .895], [1.25, .965], [1.7, .94], [2.0, .87], [2.15, .78]],
-      parebrise: [.18, 1.0], lunette: [-1.55, -.68], vitre: [-1.02, .70], gb: .67, gt: .50 },
-    { nom: "Tramontane", type: "Moteur central, vitesse pure", vitesse: 1.045, acceleration: .98, adherence: .97, aileron: 0,
-      toit: [[-2.15, .82], [-1.8, .885], [-1.2, .99], [-.6, 1.11], [0, 1.165], [.4, 1.12], [.85, .96], [1.25, .775], [1.6, .675], [1.95, .575], [2.15, .47]],
-      ceinture: [[-2.15, .79], [-1.7, .875], [-1.15, .885], [-.4, .77], [.5, .715], [1.2, .755], [1.7, .625], [2.15, .46]],
-      large: [[-2.15, .88], [-1.6, .975], [-1.2, .985], [-.6, .885], [0, .855], [.6, .885], [1.25, .945], [1.7, .92], [2.0, .85], [2.15, .75]],
-      parebrise: [.32, 1.22], lunette: [-1.45, -.55], vitre: [-.86, .92], gb: .66, gt: .49 }
+    { nom: "Alizé", type: "Coupé grand tourisme", vitesse: 1, acceleration: 1, adherence: 1, aileron: 0, prise: .8, capot: 1,
+      toit: [[-2.0, .865], [-1.75, .895], [-1.2, 1.03], [-.6, 1.165], [-.1, 1.205], [.3, 1.16], [.75, .97], [1.08, .80], [1.5, .725], [1.94, .635]],
+      ceinture: [[-2.0, .80], [-1.6, .865], [-1.2, .875], [-.5, .79], [.4, .745], [1.0, .755], [1.35, .76], [1.94, .60]],
+      large: [[-2.0, .90], [-1.6, .955], [-1.24, .972], [-.7, .90], [0, .862], [.6, .88], [1.3, .945], [1.7, .93], [1.94, .90]],
+      parebrise: [.24, 1.05], lunette: [-1.66, -.62], vitre: [-1.02, .76], gb: .69, gt: .50 },
+    { nom: "Sirocco R", type: "Piste, gros appui", vitesse: .965, acceleration: 1.04, adherence: 1.08, aileron: 1, prise: 1, capot: 2,
+      toit: [[-2.0, .85], [-1.75, .875], [-1.3, .975], [-.7, 1.135], [-.2, 1.18], [.2, 1.145], [.68, .96], [1.05, .785], [1.5, .70], [1.94, .60]],
+      ceinture: [[-2.0, .81], [-1.6, .885], [-1.2, .895], [-.5, .77], [.4, .73], [1.0, .765], [1.35, .775], [1.94, .57]],
+      large: [[-2.0, .94], [-1.6, .995], [-1.24, 1.012], [-.7, .905], [0, .858], [.6, .89], [1.3, .985], [1.7, .97], [1.94, .93]],
+      parebrise: [.18, 1.02], lunette: [-1.58, -.68], vitre: [-.98, .71], gb: .67, gt: .49 },
+    { nom: "Tramontane", type: "Moteur central, vitesse pure", vitesse: 1.045, acceleration: .98, adherence: .97, aileron: 0, prise: 1.25, capot: 0,
+      toit: [[-2.0, .835], [-1.75, .855], [-1.2, .945], [-.6, 1.075], [0, 1.13], [.4, 1.085], [.88, .915], [1.28, .775], [1.6, .665], [1.94, .545]],
+      ceinture: [[-2.0, .79], [-1.6, .855], [-1.2, .87], [-.5, .74], [.4, .70], [1.0, .765], [1.35, .785], [1.94, .53]],
+      large: [[-2.0, .93], [-1.6, .985], [-1.24, 1.0], [-.7, .89], [0, .85], [.6, .885], [1.3, .965], [1.7, .945], [1.94, .91]],
+      parebrise: [.32, 1.25], lunette: [-1.50, -.55], vitre: [-.82, .94], gb: .66, gt: .48 }
   ];
-  const BAS = [[-2.15, .38], [-1.75, .23], [-1, .165], [1.2, .15], [1.9, .165], [2.15, .21]];
+  const BAS = [[-2.0, .30], [-1.75, .235], [-1, .165], [1.2, .15], [1.7, .155], [1.94, .175]];
 
   function courbe(t, z) { // courbe lisse passant par les points donnés
     let i = 0; while (i < t.length - 2 && z > t[i + 1][0]) i++;
@@ -33,104 +34,143 @@ const ModeleVoiture = (() => {
     const u2 = u * u, u3 = u2 * u; return (2 * u3 - 3 * u2 + 1) * a + (u3 - 2 * u2 + u) * h * ta + (3 * u2 - 2 * u3) * b + (u3 - u2) * h * tb;
   }
 
-  function carrosserie(M, nz, nv) {
-    const K = 12, pos = [], forme = [], ind = [], C = 2 * nv + 1;
-    for (let i = 0; i <= nz; i++) {
-      const s = i / nz * 2 - 1, z = 2.15 * Math.sin(s * Math.PI / 2 * 0.86) / Math.sin(Math.PI / 2 * 0.86) * (1 - 0) ;
-      const w0 = courbe(M.large, z), ye0 = courbe(M.ceinture, z), yr0 = courbe(M.toit, z), yb0 = courbe(BAS, z);
-      const rond = (d, R) => { const u = borner((R - d) / R, 0, 1); return Math.sqrt(Math.max(0, 1 - u * u)); };
-      const bout = 2.15 - Math.abs(z), kv = rond(bout, z > 0 ? 0.13 : 0.10), kl = 0.80 + 0.20 * rond(bout, z > 0 ? 0.50 : 0.22);
-      const cy = z > 0 ? 0.36 : 0.60, Y = y => cy + (y - cy) * kv, w = w0 * kl;
-      const ye = ye0, yr = Math.max(yr0, ye0 + 0.005), h = yr - ye, yb = yb0, gb = Math.min(M.gb, w * .8), gt = Math.min(M.gt, w * .62);
-      const P = [[0, yb], [w * .80, yb], [w * .945, yb + .05], [w * .985, yb + .19], [w, melange(yb, ye, .56)], [w * .988, melange(yb, ye, .82)], [w * .915, ye - .004],
-        [melange(w * .915, gb, .72), ye + .012 + h * .02], [gb, ye + .018 + h * .12], [melange(gb, gt, .52), ye + .01 + h * .58], [gt, ye + h * .90], [gt * .52, ye + h * .985], [0, yr]];
-      const demi = [];
+  // ---------- Formes creusées ou en relief ----------
+  // Les mêmes contours servent à creuser la tôle (ici) et à la peindre (dans le matériau, plus bas).
+  const boite = (x, y, cx, cy, hx, hy, r) => { const a = Math.abs(x - cx) - hx + r, b = Math.abs(y - cy) - hy + r; return Math.hypot(Math.max(a, 0), Math.max(b, 0)) + Math.min(Math.max(a, b), 0) - r; };
+  const creux = (d, bord = .016) => 1 - lisse(-bord, 0, d); // 1 à l'intérieur, 0 dehors, avec un bord net
+  const F = {
+    calandre: (x, y) => boite(x, y, 0, .300, .47 + (y - .30) * .8, .082, .03), ecope: (x, y) => boite(x + (y - .34) * .30, y, .735, .335, .118, .118, .035),
+    fente: (x, y) => boite(x, y - x * x * .03, 0, .468, .40, .011, .01), phare: (x, y) => boite(x, y - (x - .62) * .20, .645, .553, .185, .030 + (x - .62) * .05, .022),
+    feu: (x, y) => boite(x, y + (x - .5) * .03, .56, .715, .315, .036, .026), plaque: (x, y) => boite(x, y, 0, .555, .30, .085, .03), diffuseur: (x, y) => boite(x, y, 0, .335, .70 + (y - .33) * .4, .085, .03), sortie: (x, y) => boite(x + (y - .47) * .25, y, .825, .47, .042, .105, .025),
+    flanc: (z, y, M) => boite(z + (y - .54) * .55, y, -.70, .545, .15 * M.prise, .105, .05), ouie: (z, y) => boite(z - (y - .50) * .35, y, .80, .505, .035, .115, .02), aeration: (x, z) => boite(x, z + (x - .34) * .35, .34, 1.33, .15, .10, .03)
+  };
+
+  function sculpter(M, p, zone, S, fin, trous = fin) { // déplace un point de la surface ; p = [x, y, z]
+    const c = p[0] < 0 ? -1 : 1, x = Math.abs(p[0]), y = p[1], z = p[2]; let dx = 0, dy = 0, dz = 0;
+    // Ailes élargies autour des roues, avec une lèvre
+    for (const zr of [AV, AR]) { const d = Math.hypot(z - zr, y - RAYON); if (x > .5 && S < 6.2) dx += (.030 * Math.exp(-(((d - .415) / .075) ** 2)) + .020 * Math.exp(-((Math.max(0, d - .40) / .22) ** 2))) * lisse(.12, .30, y); }
+    if (zone === 0) {
+      const porte = lisse(-1.0, -.55, z) * (1 - lisse(.62, .92, z));
+      if (S < 6) { // flanc : pli vif en haut, joue creuse au milieu, bas de caisse qui ressort
+        dx += .020 * Math.max(0, 1 - Math.abs(S - 4.75) / .55) * lisse(-1.95, -1.2, z) * (1 - lisse(1.3, 1.9, z)); dx -= .046 * porte * Math.exp(-(((S - 2.9) / .95) ** 2)); dx += .026 * porte * Math.exp(-(((S - 1.45) / .28) ** 2));
+      }
+      if (trous && S > .8 && S < 5.6) { dx -= .085 * creux(F.flanc(z, y, M), .022); dx -= .035 * creux(F.ouie(z, y), .014); }
+      if (S > 6 && z > M.parebrise[1]) { // capot nervuré
+        dy += .020 * Math.max(0, 1 - Math.abs(x - .40 - (1.9 - z) * .10) / .055) * lisse(M.parebrise[1], M.parebrise[1] + .15, z); dy -= .014 * Math.exp(-((x / .24) ** 2)) * lisse(M.parebrise[1], M.parebrise[1] + .3, z);
+        if (trous && M.capot) dy -= .034 * creux(F.aeration(x, z), .02);
+      }
+      if (z < -1.62 && S > 5.4) dy += .050 * lisse(-1.62, -1.99, z) ** 2; // becquet
+      if (S > 9.4 && z < .2 && z > -1.5) dy -= .012 * Math.exp(-((x / .16) ** 2)); // toit à double bossage
+    } else if (zone === 1) {
+      dz -= (y - .36) * (y > .36 ? .30 : .10); // la face avant est inclinée
+      dz += .022 * Math.max(0, 1 - Math.abs(y - .425 - x * .03) / .030); // arête du pare-chocs
+      if (trous) { dz -= .13 * creux(F.calandre(x, y), .018) + .14 * creux(F.ecope(x, y), .018) + .020 * creux(F.fente(x, y), .008) + .032 * creux(F.phare(x, y), .010); }
+    } else {
+      dz -= Math.max(0, y - .62) * .30; dz += Math.max(0, .45 - y) * .42; // l'arrière surplombe, le bas remonte
+      dz -= .018 * Math.max(0, 1 - Math.abs(y - .640) / .024);
+      if (trous) { dz += .030 * creux(F.feu(x, y), .010) + .035 * creux(F.plaque(x, y), .014) + .12 * creux(F.diffuseur(x, y), .018) + .06 * creux(F.sortie(x, y), .012); }
+    }
+    const X = x + dx, Z = z + dz, a = z > 0 ? .245 * lisse(1.55, 2.02, z) : .13 * lisse(1.6, 2.05, -z); // vue de dessus : avant en ogive
+    p[0] = c * Math.max(0, X); p[1] = y + dy; p[2] = Z - Math.sign(z) * a * Math.pow(Math.min(1, x / .95), 2.4);
+  }
+
+  function carrosserie(M, nz, nv, nc, fin) {
+    const K = 12, pos = [], lisseP = [], avant = [], forme = [], zoneA = [], ind = [], C = 2 * nv + 1;
+    const section = z => {
+      const w = courbe(M.large, z), ye = courbe(M.ceinture, z), yr = Math.max(courbe(M.toit, z), ye + .005), yb = courbe(BAS, z), h = yr - ye, gb = Math.min(M.gb, w * .8), gt = Math.min(M.gt, w * .62);
+      const P = [[0, yb], [w * .82, yb], [w * .955, yb + .045], [w * .985, yb + .17], [w, melange(yb, ye, .56)], [w * .995, melange(yb, ye, .84)], [w * .925, ye - .002],
+        [melange(w * .925, gb, .72), ye + .012 + h * .02], [gb, ye + .018 + h * .12], [melange(gb, gt, .52), ye + .01 + h * .58], [gt, ye + h * .90], [gt * .52, ye + h * .985], [0, yr]], demi = [];
       for (let k = 0; k <= nv; k++) {
         const v = k / nv * K, a = Math.min(K - 1, Math.floor(v)), t = v - a, q = j => j < 0 ? [-P[-j][0], P[-j][1]] : j > K ? [-P[2 * K - j][0], P[2 * K - j][1]] : P[j], p = [q(a - 1), q(a), q(a + 1), q(a + 2)];
-        const c = e => 0.5 * (2 * p[1][e] + (p[2][e] - p[0][e]) * t + (2 * p[0][e] - 5 * p[1][e] + 4 * p[2][e] - p[3][e]) * t * t + (3 * p[1][e] - p[0][e] - 3 * p[2][e] + p[3][e]) * t * t * t);
-        demi.push([c(0), Y(c(1)), v - 1]);
+        const c = e => .5 * (2 * p[1][e] + (p[2][e] - p[0][e]) * t + (2 * p[0][e] - 5 * p[1][e] + 4 * p[2][e] - p[3][e]) * t * t + (3 * p[1][e] - p[0][e] - 3 * p[2][e] + p[3][e]) * t * t * t); demi.push([Math.max(0, c(0)), c(1), v - 1]);
       }
-      for (let k = 0; k < C; k++) { const g = k <= nv, [x, y, v] = demi[g ? k : 2 * nv - k]; pos.push(g ? -x : x, y, z); forme.push(v); }
+      return Array.from({ length: C }, (_, k) => { const g = k <= nv, [x, y, v] = demi[g ? k : 2 * nv - k]; return [g ? -x : x, y, v]; });
+    };
+    const rangee = (sec, z, zone, e = 1, cy = 0) => { for (const [x0, y0, S] of sec) { const x = x0 * e, y = cy + (y0 - cy) * e, p = [x, y, z]; avant.push(x, y, z); sculpter(M, p, zone, S, fin); pos.push(...p); if (fin) { const q = [x, y, z]; sculpter(M, q, zone, S, fin, false); lisseP.push(...q); } forme.push(S); zoneA.push(zone); } };
+    // Bouchon : la face avant (ou arrière) se resserre vers son centre, avec un bord arrondi puis une surface presque plate.
+    const bouchon = (z, sens, prof, cy, zone) => { const sec = section(z), l = []; for (let k = 1; k <= nc; k++) { const t = Math.pow(k / nc, 1.25), b = Math.min(1, t / .10); l.push([z + sens * prof * Math.sqrt(1 - (1 - b) ** 2), 1 - t]); } if (sens < 0) l.reverse(); for (const [Z, e] of l) rangee(sec, Z, zone, e, cy); };
+    bouchon(ZR, -1, .10, .56, 2); for (let i = 0; i <= nz; i++) { const z = melange(ZR, ZF, i / nz); rangee(section(z), z, 0); } bouchon(ZF, 1, .12, .37, 1);
+    const L = pos.length / 3 / C; for (let i = 0; i < L - 1; i++) for (let k = 0; k < C - 1; k++) { const a = i * C + k; ind.push(a, a + C, a + 1, a + 1, a + C, a + C + 1); }
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("dessin", new THREE.Float32BufferAttribute(avant, 3)); g.setAttribute("forme", new THREE.Float32BufferAttribute(forme, 1)); g.setAttribute("zone", new THREE.Float32BufferAttribute(zoneA, 1)); g.setIndex(ind); g.computeVertexNormals();
+    if (fin) { // autour des creux, la tôle garde les normales de la surface intacte : pas de reflets déformés sur les bords
+      const h = new THREE.BufferGeometry(); h.setAttribute("position", new THREE.Float32BufferAttribute(lisseP, 3)); h.setIndex(ind); h.computeVertexNormals(); const a = g.attributes.normal.array, b = h.attributes.normal.array;
+      for (let i = 0; i < pos.length; i += 3) if (Math.abs(pos[i] - lisseP[i]) + Math.abs(pos[i + 1] - lisseP[i + 1]) + Math.abs(pos[i + 2] - lisseP[i + 2]) < 1e-4) for (let k = 0; k < 3; k++) a[i + k] = b[i + k];
     }
-    for (let i = 0; i < nz; i++) for (let k = 0; k < C - 1; k++) { const a = i * C + k; ind.push(a, a + C, a + 1, a + 1, a + C, a + C + 1); }
-    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("forme", new THREE.Float32BufferAttribute(forme, 1)); g.setIndex(ind); g.computeVertexNormals(); return g;
+    return g;
   }
 
   // La peinture, les vitres, les joints et les phares sont tracés pixel par pixel sur la surface :
   // les bords restent nets même de très près.
   function materiauCarrosserie(M, couleur, etat, avance) {
     const m = avance ? new THREE.MeshPhysicalMaterial({ clearcoat: 1, clearcoatRoughness: 0.03 }) : new THREE.MeshStandardMaterial();
-    m.color.setHex(couleur.c); m.metalness = couleur.m; m.roughness = 0.42;
+    m.color.setHex(couleur.c); m.metalness = couleur.m; m.roughness = 0.40;
     const v2 = a => `vec2(${a[0].toFixed(3)}, ${a[1].toFixed(3)})`;
     m.onBeforeCompile = s => {
       Object.assign(s.uniforms, etat);
-      s.vertexShader = s.vertexShader.replace("void main() {", "attribute float forme; varying vec4 vF; void main() { vF = vec4(position, forme);");
+      s.vertexShader = s.vertexShader.replace("void main() {", "attribute vec3 dessin; attribute float forme, zone; varying vec4 vF; varying vec4 vP; void main() { vF = vec4(dessin, forme); vP = vec4(position, zone);");
       s.fragmentShader = s.fragmentShader.replace("void main() {", `
-        varying vec4 vF; uniform float frein, phares;
+        varying vec4 vF; varying vec4 vP; uniform float frein, phares;
         float boite(vec2 p, vec2 c, vec2 h, float r){ vec2 q = abs(p - c) - h + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
         float plein(float d){ float w = max(fwidth(d), 0.0008); return 1.0 - smoothstep(-w, w, d); }
         float trait(float d, float l){ float w = max(fwidth(d), 0.0008); return (1.0 - smoothstep(l - w * 0.5, l + w, abs(d))) * min(1.0, 2.2 * l / w); }
         float grain(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+        float nid(vec2 p){ p.x += 0.5 * mod(floor(p.y), 2.0); vec2 f = abs(fract(p) - 0.5); float n = 1.0 - smoothstep(0.25, 0.7, max(fwidth(p.x), fwidth(p.y))); return mix(0.35, smoothstep(0.28, 0.44, max(f.x * 0.9 + f.y * 0.35, f.y)), n); }
         void main() {
-          float X = abs(vF.x), Yy = vF.y, Z = vF.z, S = vF.w;
-          if (X > 0.45 && min(distance(vec2(Z, Yy), vec2(${AV.toFixed(2)}, ${RAYON})), distance(vec2(Z, Yy), vec2(${AR.toFixed(2)}, ${RAYON}))) < ${ARCHE}) discard;`)
+          float X = abs(vF.x), Yy = vF.y, Z = vF.z, S = vF.w, zav = step(0.5, vP.w) * step(vP.w, 1.5), zar = step(1.5, vP.w), corps = 1.0 - zav - zar;
+          if (abs(vP.x) > 0.47 && min(distance(vP.zy, vec2(${AV.toFixed(2)}, ${RAYON})), distance(vP.zy, vec2(${AR.toFixed(2)}, ${RAYON}))) < ${ARCHE}) discard;`)
       .replace("#include <color_fragment>", `#include <color_fragment>
           const vec2 PB = ${v2(M.parebrise)}, LU = ${v2(M.lunette)}, VI = ${v2(M.vitre)};
-          float Sq = S * 0.24; // coordonnée de section ramenée à des mètres environ
-          // Vitres : pare-brise, lunette arrière, vitres latérales
+          float Sq = S * 0.24;
           float dPB = boite(vec2(Z, Sq), vec2((PB.x + PB.y) * 0.5, 2.64), vec2((PB.y - PB.x) * 0.5, 0.435), 0.05);
           float dLU = boite(vec2(Z, Sq), vec2((LU.x + LU.y) * 0.5, 2.64), vec2((LU.y - LU.x) * 0.5, 0.41), 0.09);
-          float biais = (Sq - 1.75) * 0.55;
-          float dVI = boite(vec2(Z + biais * step(Z, -0.3) * -0.9, Sq), vec2((VI.x + VI.y) * 0.5, 1.925), vec2((VI.y - VI.x) * 0.5, 0.195), 0.07);
-          float dV = min(min(dPB, dLU), dVI);
-          float vitre = plein(dV), joint = plein(dV - 0.022) * (1.0 - vitre);
-          float montant = plein(abs(Z + 0.30) - 0.028) * plein(dVI); // montant de porte
+          float biais = (Sq - 1.75) * 0.55, dVI = boite(vec2(Z + biais * step(Z, -0.3) * -0.9, Sq), vec2((VI.x + VI.y) * 0.5, 1.925), vec2((VI.y - VI.x) * 0.5, 0.195), 0.05);
+          float dV = min(min(dPB, dLU), dVI), vitre = plein(dV) * corps, joint = plein(dV - 0.020) * corps * (1.0 - vitre), montant = plein(abs(Z + 0.30) - 0.024) * plein(dVI) * corps;
           // Joints entre les panneaux
-          float bas = step(1.35, S) * step(S, 7.0);
-          float j = trait(Z - 0.70 + (S - 4.0) * 0.012, 0.0028) * bas + trait(Z + 0.46 + (S - 4.0) * 0.020, 0.0028) * bas + trait(S * 0.1 - 0.137, 0.0022) * step(-0.46, Z) * step(Z, 0.70);
-          float capot = boite(vec2(X, Z), vec2(0.0, (PB.y + 1.74) * 0.5 + 0.03), vec2(0.60 - (Z - 1.2) * 0.10, (1.74 - PB.y) * 0.5), 0.10);
-          j += trait(capot, 0.0028) * step(5.6, S) * step(PB.y - 0.03, Z);
-          float coffre = boite(vec2(X, Z), vec2(0.0, -1.86), vec2(0.62, 0.20), 0.06); j += trait(coffre, 0.0028) * step(6.0, S) * step(Z, LU.x);
-          j += trait(Z - 1.80, 0.0026) * step(S, 4.6) * step(0.55, X) + trait(Z + 1.76, 0.0026) * step(S, 5.0) * step(0.55, X);
-          j += trait(distance(vec2(Z, S * 0.17), vec2(-0.86, 0.86)) - 0.075, 0.0024) * step(vF.x, 0.0) * step(S, 6.0); // trappe à essence
+          float bas = step(1.15, S) * step(S, 7.0) * corps;
+          float j = trait(Z - 0.73 - (S - 4.0) * 0.020, 0.0030) * bas + trait(Z + 0.47 + (S - 4.0) * 0.030, 0.0030) * bas + trait(S * 0.1 - 0.122, 0.0022) * step(-0.52, Z) * step(Z, 0.72) * corps;
+          float capot = boite(vec2(X, Z), vec2(0.0, (PB.y + 1.90) * 0.5 + 0.02), vec2(0.63 - (Z - 1.2) * 0.12, (1.86 - PB.y) * 0.5), 0.08); j += trait(capot, 0.0030) * step(5.4, S) * step(PB.y - 0.03, Z) * corps;
+          float coffre = boite(vec2(X, Z), vec2(0.0, -1.80), vec2(0.64, 0.17), 0.05); j += trait(coffre, 0.0028) * step(6.0, S) * step(Z, LU.x) * corps;
+          j += trait(Z - 1.735, 0.0028) * step(S, 5.4) * step(0.55, X) * corps + trait(Z + 1.70, 0.0028) * step(S, 5.4) * step(0.55, X) * corps;
+          j += trait(distance(vec2(Z, S * 0.17), vec2(-1.02, 0.93)) - 0.070, 0.0024) * step(vF.x, 0.0) * step(S, 6.0) * corps + trait(Yy - 0.625, 0.0022) * zar * step(0.31, X) + trait(Yy - 0.44 - X * 0.03, 0.0020) * zav * step(0.88, X);
           j = clamp(j, 0.0, 1.0) * (1.0 - vitre);
-          float poignee = plein(boite(vec2(Z, S * 0.17), vec2(-0.30, 0.80), vec2(0.085, 0.011), 0.010)) * step(S, 6.0);
-          // Face avant : calandre, prises d'air, phares
-          float av = step(1.55, Z), ar = step(Z, -1.72);
-          float dCal = boite(vec2(X, Yy), vec2(0.0, 0.265), vec2(0.40 + (Yy - 0.265) * 0.6, 0.060), 0.03), dPr = boite(vec2(X + (Yy - 0.32) * 0.35, Yy), vec2(0.625, 0.300), vec2(0.115, 0.085), 0.035);
-          float grille = plein(min(dCal, dPr)) * av, contourG = trait(min(dCal, dPr), 0.006) * av;
-          vec2 nid = vec2(X * 46.0, Yy * 53.0); nid.x += 0.5 * mod(floor(nid.y), 2.0); float netN = 1.0 - smoothstep(0.25, 0.7, max(fwidth(nid.x), fwidth(nid.y))); float maille = mix(0.45, 1.0, netN) * smoothstep(0.30, 0.42, max(abs(fract(nid.x) - 0.5), abs(fract(nid.y) - 0.5)));
-          float dPh = boite(vec2(X * 0.96 + (Z - 1.75) * 0.36, Z * 0.86 + (X - 0.66) * 0.55), vec2(0.655, 1.535), vec2(0.125, 0.115), 0.075);
-          float phare = plein(dPh) * step(1.45, Z) * step(3.6, S) * step(S, 6.9), cPh = plein(dPh - 0.010) * (1.0 - phare) * step(1.45, Z) * step(3.6, S) * step(S, 6.9);
-          vec2 lp = vec2(X * 0.96 + (Z - 1.75) * 0.36, Z * 0.86 + (X - 0.66) * 0.55) - vec2(0.655, 1.535);
-          float led = phare * (plein(abs(dPh + 0.018) - 0.0065) * smoothstep(-0.10, 0.05, lp.y) + plein(min(length(lp - vec2(-0.045, 0.005)), length(lp - vec2(0.050, 0.005))) - 0.026));
-          // Face arrière : bandeau lumineux, plaque, diffuseur
-          float dBa = boite(vec2(X, Yy), vec2(0.0, 0.735), vec2(0.80, 0.052), 0.045), bandeau = plein(dBa) * ar;
-          float feu = plein(boite(vec2(X, Yy), vec2(0.0, 0.742), vec2(0.765, 0.0085), 0.008)) * ar + plein(boite(vec2(X, Yy), vec2(0.655, 0.728), vec2(0.105, 0.0065), 0.006)) * ar;
-          float plaque = plein(boite(vec2(X, Yy), vec2(0.0, 0.555), vec2(0.255, 0.058), 0.008)) * ar, creuxPl = plein(boite(vec2(X, Yy), vec2(0.0, 0.555), vec2(0.33, 0.085), 0.03)) * ar;
-          float bouclier = plein(Yy - 0.425 - X * 0.03) * ar; float ailettes = smoothstep(0.32, 0.42, abs(fract(X * 5.2) - 0.5)) * bouclier;
-          float jupe = plein(S - 1.12) * step(-1.7, Z) * step(Z, 1.62) + step(1.55, Z) * plein(Yy - 0.195);
-          float noir = clamp(jupe + bouclier + grille + bandeau * 0.98 + creuxPl + phare, 0.0, 1.0);
-          // Fines paillettes métalliques dans la peinture
-          float pail = grain(floor(vF.xz * 900.0) + floor(Yy * 900.0)); float net = 1.0 - smoothstep(0.35, 1.1, max(fwidth(vF.x), max(fwidth(Yy), fwidth(Z))) * 900.0); // les paillettes disparaissent avant de scintiller
+          float dPg = boite(vec2(Z, S * 0.17), vec2(-0.30, 0.76), vec2(0.082, 0.012), 0.010), poignee = trait(dPg, 0.0022) * step(S, 6.0) * corps;
+          // Creux de la tôle : mêmes contours que dans la fonction sculpter()
+          float dCal = boite(vec2(X, Yy), vec2(0.0, 0.300), vec2(0.47 + (Yy - 0.30) * 0.8, 0.082), 0.03), dEc = boite(vec2(X + (Yy - 0.34) * 0.30, Yy), vec2(0.735, 0.335), vec2(0.118, 0.118), 0.035);
+          float grille = plein(dCal - 0.005) * zav, ecope = plein(dEc - 0.005) * zav, fente = plein(boite(vec2(X, Yy - X * X * 0.03), vec2(0.0, 0.468), vec2(0.40, 0.011), 0.01)) * zav, tour = trait(min(dCal, dEc) - 0.011, 0.0060) * zav;
+          float dPh = boite(vec2(X, Yy - (X - 0.62) * 0.20), vec2(0.645, 0.553), vec2(0.185, 0.030 + (X - 0.62) * 0.05), 0.022), phare = plein(dPh) * zav;
+          float dFl = boite(vec2(Z + (Yy - 0.54) * 0.55, Yy), vec2(-0.70, 0.545), vec2(${(.15 * M.prise).toFixed(3)}, 0.105), 0.05), flanc = plein(dFl - 0.005) * corps * step(0.8, S) * step(S, 5.6);
+          float dOu = boite(vec2(Z - (Yy - 0.50) * 0.35, Yy), vec2(0.80, 0.505), vec2(0.035, 0.115), 0.02), ouie = plein(dOu - 0.004) * corps * step(0.8, S) * step(S, 5.6);
+          float aer = ${M.capot ? "plein(boite(vec2(X, Z + (X - 0.34) * 0.35), vec2(0.34, 1.33), vec2(0.15, 0.10), 0.03) - 0.005) * corps * step(6.0, S)" : "0.0"};
+          float dFe = boite(vec2(X, Yy + (X - 0.5) * 0.03), vec2(0.56, 0.715), vec2(0.315, 0.036), 0.026), bloc = plein(dFe) * zar, barre = plein(boite(vec2(X, Yy), vec2(0.0, 0.727), vec2(0.30, 0.013), 0.01)) * zar;
+          float niche = plein(boite(vec2(X, Yy), vec2(0.0, 0.555), vec2(0.30, 0.085), 0.03)) * zar, plaque = plein(boite(vec2(X, Yy), vec2(0.0, 0.555), vec2(0.255, 0.056), 0.008)) * zar;
+          float diff = plein(Yy - 0.425 - X * 0.02) * zar, sortie = plein(boite(vec2(X + (Yy - 0.47) * 0.25, Yy), vec2(0.825, 0.47), vec2(0.042, 0.105), 0.025) - 0.005) * zar;
+          // Éclairage : deux projecteurs carrés et une signature lumineuse en bas ; à l'arrière, un contour et trois traits
+          vec2 lp = vec2(X - 0.645, Yy - (X - 0.62) * 0.20 - 0.553);
+          float proj = max(plein(boite(lp, vec2(-0.075, 0.004), vec2(0.026, 0.013), 0.004)), max(plein(boite(lp, vec2(-0.008, 0.004), vec2(0.026, 0.014), 0.004)), plein(boite(lp, vec2(0.059, 0.005), vec2(0.026, 0.015), 0.004)))) * phare;
+          float sig = plein(abs(dPh + 0.0065) - 0.0028) * phare * smoothstep(0.012, -0.006, lp.y);
+          float feu = (plein(abs(dFe + 0.0085) - 0.0032) + plein(abs(Yy + (X - 0.5) * 0.03 - 0.715) - 0.0030) * step(0.33, X) * step(X, 0.80)) * bloc + plein(boite(vec2(X, Yy), vec2(0.0, 0.727), vec2(0.30, 0.0035), 0.003)) * zar;
+          float jupe = plein(S - 0.92) * corps * step(Z, 1.60) + plein(Yy - 0.205) * (zav + corps * step(1.60, Z)) , carb = clamp(jupe + diff, 0.0, 1.0)${M.capot === 2 ? " + plein(1.92 - Sq) * step(Z, PB.x) * step(LU.y, Z) * corps * (1.0 - vitre)" : ""};
+          float trou = clamp(grille + ecope + fente + flanc + ouie + aer + sortie + niche * (1.0 - plaque), 0.0, 1.0), noir = clamp(carb + trou + bloc + barre + phare, 0.0, 1.0);
+          float net = 1.0 - smoothstep(0.35, 1.1, max(fwidth(vF.x), max(fwidth(Yy), fwidth(Z))) * 900.0), pail = grain(floor(vF.xz * 900.0) + floor(Yy * 900.0));
           vec3 peinture = diffuseColor.rgb * (1.0 + 0.24 * (pail - 0.5) * metalness * net);
-          float ao = smoothstep(0.10, 0.42, Yy); // plus sombre vers le sol
-          vec3 col = mix(peinture, vec3(0.012), noir);
-          col = mix(col, vec3(0.055) * maille, grille); col = mix(col, vec3(0.05), contourG); col = mix(col, vec3(0.06), ailettes * 0.6);
-          col = mix(col, vec3(0.62), plaque * (0.75 + 0.25 * step(0.5, fract(X * 16.0 + 0.25)) + 0.25 * step(0.030, abs(Yy - 0.555))));
-          if (plaque > 0.5 && abs(Yy - 0.555) < 0.034 && X < 0.215) { vec2 lt = floor(vec2(vF.x * 23.0, 0.0)); float g0 = grain(lt + 3.0); vec2 fl = fract(vec2(vF.x * 23.0, (Yy - 0.521) / 0.068)); float bar = step(0.22, fl.x) * step(fl.x, 0.80) * (1.0 - step(0.40, fl.x) * step(fl.x, 0.62) * step(0.18, fl.y) * step(fl.y, g0 > 0.5 ? 0.42 : 0.82)); col = mix(col, vec3(0.02), bar * step(0.12, fract(X * 3.4 + 0.1))); }
-          col = mix(col, vec3(0.16) * smoothstep(0.02, -0.05, dPh), phare * 0.8); col = mix(col, vec3(0.02), cPh);
-          col = mix(col, vec3(0.006, 0.008, 0.010), vitre); col = mix(col, vec3(0.008), clamp(joint + montant + j * 0.92, 0.0, 1.0)); col = mix(col, vec3(0.03), poignee * 0.6);
-          col *= mix(0.45, 1.0, ao); diffuseColor.rgb = col;
-          float mat0 = clamp(jupe + bouclier + grille + creuxPl + joint + j, 0.0, 1.0), verre = clamp(vitre + phare + bandeau - feu, 0.0, 1.0);`)
-      .replace("#include <roughnessmap_fragment>", "float roughnessFactor = mix(mix(roughness, 0.62, mat0), 0.04, verre);")
+          // Fibre de carbone : petits carreaux alternés
+          vec2 cf = (zav + zar > 0.5 ? vF.xy : vF.zy) * 85.0; float nc = 1.0 - smoothstep(0.25, 0.7, max(fwidth(cf.x), fwidth(cf.y))), tis = mix(0.5, step(0.5, fract((floor(cf.x) + floor(cf.y)) * 0.5)), nc);
+          vec3 col = mix(peinture, vec3(0.012), noir); col = mix(col, vec3(0.010) + 0.022 * tis, clamp(carb, 0.0, 1.0) * (1.0 - trou));
+          col = mix(col, vec3(0.050) * nid(vec2(X * 34.0, Yy * 40.0)) + 0.003, clamp(grille + ecope, 0.0, 1.0)); col = mix(col, vec3(0.035) * step(0.55, fract(Yy * 30.0 + Z * 6.0)) + 0.004, clamp(flanc + ouie, 0.0, 1.0)); col = mix(col, vec3(0.045) * step(0.5, fract((Z + X * 0.35) * 24.0)) + 0.004, aer);
+          col = mix(col, vec3(0.035), tour);
+          col = mix(col, vec3(0.62), plaque * (0.85 + 0.15 * step(0.030, abs(Yy - 0.555))));
+          if (plaque > 0.5 && abs(Yy - 0.555) < 0.034 && X < 0.215) { float g0 = grain(vec2(floor(vF.x * 23.0), 0.0) + 3.0); vec2 fl = fract(vec2(vF.x * 23.0, (Yy - 0.521) / 0.068)); float bar = step(0.22, fl.x) * step(fl.x, 0.80) * (1.0 - step(0.40, fl.x) * step(fl.x, 0.62) * step(0.18, fl.y) * step(fl.y, g0 > 0.5 ? 0.42 : 0.82)); col = mix(col, vec3(0.02), bar * step(0.12, fract(X * 3.4 + 0.1))); }
+          col = mix(col, vec3(0.020, 0.021, 0.024), phare); col = mix(col, vec3(0.20), proj); col = mix(col, vec3(0.045, 0.002, 0.002), bloc + barre);
+          col = mix(col, vec3(0.006, 0.008, 0.010), vitre); col = mix(col, vec3(0.006), clamp(joint + montant + j * 0.94 + poignee * 0.8, 0.0, 1.0));
+          col *= mix(0.42, 1.0, smoothstep(0.12, 0.40, Yy)); diffuseColor.rgb = col;
+          float mat0 = clamp(carb * 0.8 + trou + joint + j, 0.0, 1.0), verre = clamp(vitre + phare + bloc + barre, 0.0, 1.0) * (1.0 - proj);`)
+      .replace("#include <roughnessmap_fragment>", "float roughnessFactor = mix(mix(roughness, 0.55, mat0), 0.05, verre);")
       .replace("#include <metalnessmap_fragment>", "float metalnessFactor = metalness * (1.0 - clamp(mat0 + verre + noir + plaque, 0.0, 1.0));")
       .replace("#include <emissivemap_fragment>", `
-          totalEmissiveRadiance += vec3(1.0, 0.94, 0.82) * led * (0.6 + 7.0 * phares);
-          totalEmissiveRadiance += vec3(1.0, 0.018, 0.010) * feu * (1.6 + 13.0 * frein) + vec3(0.25, 0.004, 0.002) * bandeau * (0.10 + 0.8 * frein);`)
+          totalEmissiveRadiance += vec3(1.0, 0.96, 0.88) * (sig * (1.2 + 6.0 * phares) + proj * (0.25 + 7.0 * phares * phares));
+          totalEmissiveRadiance += vec3(1.0, 0.020, 0.010) * feu * (2.2 + 4.0 * phares + 14.0 * frein) + vec3(0.30, 0.004, 0.002) * bloc * (0.10 + 0.9 * frein);`)
       .replace("#include <lights_fragment_end>", `#include <lights_fragment_end>
-          float occ = mix(0.35, 1.0, smoothstep(0.08, 0.60, Yy)); reflectedLight.indirectDiffuse *= occ; reflectedLight.indirectSpecular *= mix(occ, 1.0, 0.35);
-          ${avance ? "" : "reflectedLight.indirectSpecular += 0.0;"}`);
+          float occ = mix(0.32, 1.0, smoothstep(0.08, 0.60, Yy)) * (1.0 - 0.75 * trou); reflectedLight.indirectDiffuse *= occ; reflectedLight.indirectSpecular *= mix(occ, 1.0, 0.25) * (1.0 - 0.7 * trou);`);
       if (avance) s.fragmentShader = s.fragmentShader.replace("#include <lights_physical_fragment>", "#include <lights_physical_fragment>\n material.clearcoat *= 1.0 - mat0;");
     };
     m.customProgramCacheKey = () => "voiture" + M.nom + avance; return m;
@@ -141,9 +181,9 @@ const ModeleVoiture = (() => {
 
   let pneuS, janteS, pneuG, janteG, etrierG, piecesG = {}, ferG = {};
   function roues() {
-    const l = 0.135, R = RAYON, prof = [[.232, -l * .92], [.262, -l * 1.0], [.300, -l * 1.02], [R - .012, -l * .90], [R, -l * .72]];
+    const l = 0.142, R = RAYON, prof = [[.250, -l * .92], [.280, -l * 1.0], [.318, -l * 1.02], [R - .012, -l * .90], [R, -l * .72]];
     for (const r of [-.45, -.15, .15, .45]) prof.push([R, l * (r - .1)], [R - .009, l * (r - .07)], [R - .009, l * (r + .07)], [R, l * (r + .1)]);
-    prof.push([R, l * .72], [R - .012, l * .90], [.300, l * 1.02], [.262, l], [.232, l * .92]);
+    prof.push([R, l * .72], [R - .012, l * .90], [.318, l * 1.02], [.280, l], [.250, l * .92]);
     pneuG = new THREE.LatheGeometry(prof.map(p => new THREE.Vector2(...p)), 56).rotateZ(Math.PI / 2);
     // Jante vue de l'extérieur : le côté +x
     const j = [], met = 0x8d9296, som = 0x1a1b1d;
@@ -157,35 +197,42 @@ const ModeleVoiture = (() => {
     j.push(teinter(new THREE.CylinderGeometry(.052, .060, .034, 28).rotateZ(-Math.PI / 2).translate(.080, 0, 0), som), teinter(new THREE.CylinderGeometry(.026, .028, .012, 20).rotateZ(-Math.PI / 2).translate(.100, 0, 0), met));
     for (let k = 0; k < 5; k++) j.push(teinter(new THREE.CylinderGeometry(.0075, .0075, .010, 6).rotateZ(Math.PI / 2).translate(.098, .040, 0).rotateX(k * 1.2566), 0x33363a));
     j.push(teinter(new THREE.CylinderGeometry(.178, .178, .024, 44).rotateZ(Math.PI / 2).translate(.012, 0, 0), 0x55585a), teinter(new THREE.CylinderGeometry(.090, .090, .036, 28).rotateZ(Math.PI / 2).translate(.012, 0, 0), som));
-    janteG = THREE.mergeGeometries(j);
-    pneuS = new THREE.LatheGeometry([[.232, -l], [.300, -l], [R, -l * .72], [R, l * .72], [.300, l], [.232, l]].map(p => new THREE.Vector2(...p)), 22).rotateZ(Math.PI / 2);
+    janteG = THREE.mergeGeometries(j).scale(1.05, 1.078, 1.078);
+    pneuS = new THREE.LatheGeometry([[.250, -l], [.318, -l], [R, -l * .72], [R, l * .72], [.318, l], [.250, l]].map(p => new THREE.Vector2(...p)), 22).rotateZ(Math.PI / 2);
     const js = [teinter(new THREE.CylinderGeometry(.215, .215, .02, 22).rotateZ(Math.PI / 2).translate(.03, 0, 0), 0x2a2c2e), teinter(new THREE.TorusGeometry(.228, .012, 4, 22).rotateY(Math.PI / 2).translate(.112, 0, 0), met)];
     for (let k = 0; k < 10; k++) js.push(teinter(new THREE.BoxGeometry(.02, .2, .034).translate(.085, .125, 0).rotateX(k / 10 * Math.PI * 2), met));
-    janteS = THREE.mergeGeometries(js);
+    janteS = THREE.mergeGeometries(js).scale(1.05, 1.078, 1.078);
     etrierG = new THREE.TorusGeometry(.158, .030, 8, 14, 1.0).scale(1, 1, 1.5).rotateY(Math.PI / 2).rotateX(-.5).translate(.020, 0, 0);
   }
   function pieces(M) { // éléments noirs et métalliques ajoutés à la carrosserie
     const p = [], noir = 0x0b0b0c, carb = 0x141516, b = (l, h, q, x, y, z, c = noir) => teinter(new THREE.BoxGeometry(l, h, q).translate(x, y, z), c);
-    p.push(b(1.36, .02, 3.5, 0, .195, 0), b(1.46, .016, .30, 0, .165, 1.93, carb));
+    const zav = x => ZF + .12 - .245 * Math.pow(Math.min(1, Math.abs(x) / .95), 2.4), zar = x => ZR - .10 + .13 * Math.pow(Math.min(1, Math.abs(x) / .95), 2.4);
+    p.push(b(1.36, .02, 3.5, 0, .195, 0));
+    // Lame avant et diffuseur : ils suivent la courbe du pare-chocs
+    const lame = (z0, z1, l, y, h, c) => { const f = new THREE.Shape(), n = 16; for (let i = 0; i <= n; i++) { const x = (i / n * 2 - 1) * l; f[i ? "lineTo" : "moveTo"](x, z1(x)); } for (let i = n; i >= 0; i--) { const x = (i / n * 2 - 1) * l; f.lineTo(x, z0(x)); } const g = new THREE.ExtrudeGeometry(f, { depth: h, bevelEnabled: false }).rotateX(Math.PI / 2).translate(0, y + h, 0); return teinter(g, c); };
+    p.push(lame(x => zav(x) - .30, x => zav(x) + (M.aileron ? .085 : .045), .93, .125, .016, carb));
     for (const s of [-1, 1]) {
-      p.push(b(.05, .035, 1.75, s * .845, .165, .03, carb));
-      for (const z of [AV, AR]) { // passages de roue
-        const ext = courbe(M.large, z) * .985 - .004, g = new THREE.CylinderGeometry(ARCHE + .004, ARCHE + .004, ext - .43, 30, 1, true).rotateZ(Math.PI / 2).translate(s * (ext + .43) / 2, RAYON, z); g.index.array.reverse(); g.attributes.normal.array.forEach((v, i, a) => { a[i] = -v; }); p.push(teinter(g, 0x040404));
-        p.push(teinter(new THREE.CircleGeometry(ARCHE + .004, 30).rotateY(s * Math.PI / 2).translate(s * .45, RAYON, z), 0x030303));
+      for (const x of [.30, .62]) p.push(b(.012, .035, .10, s * x, .155, zav(x) - .02, noir)); // supports de la lame
+      p.push(teinter(new THREE.BoxGeometry(.075, .022, 1.72).rotateZ(s * .10).translate(s * .915, .150, .03), carb), b(.012, .055, .26, s * .955, .175, -.70, carb)); // bas de caisse et ailette
+      if (M.aileron) for (const y of [.40, .50]) p.push(teinter(new THREE.BoxGeometry(.10, .008, .15).rotateZ(-s * .20).rotateY(s * .55).translate(s * .878, y, zav(.86) - .04), carb)); // canards
+      for (const [z, k] of [[AV, .985], [AR, .985]]) { // passages de roue
+        const ext = courbe(M.large, z) * k + .038, g = new THREE.CylinderGeometry(ARCHE + .004, ARCHE + .004, ext - .43, 34, 1, true).rotateZ(Math.PI / 2).translate(s * (ext + .43) / 2, RAYON, z); g.index.array.reverse(); g.attributes.normal.array.forEach((v, i, a) => { a[i] = -v; }); p.push(teinter(g, 0x040404), teinter(new THREE.CircleGeometry(ARCHE + .004, 30).rotateY(s * Math.PI / 2).translate(s * .45, RAYON, z), 0x030303));
       }
-      p.push(b(.12, .016, .03, s * .80, courbe(M.ceinture, .62) + .055, .62));
-      for (const x of [.40, .52]) { p.push(teinter(new THREE.CylinderGeometry(.046, .046, .16, 24, 1, true).rotateX(Math.PI / 2).translate(s * x, .315, -2.10), 0x6f7376)); const f = new THREE.CircleGeometry(.044, 24).rotateY(Math.PI).translate(s * x, .315, -2.10); p.push(teinter(f, 0x050505)); p.push(teinter(new THREE.TorusGeometry(.046, .0055, 8, 28).translate(s * x, .315, -2.18), 0x9da1a4)); }
+      p.push(teinter(new THREE.BoxGeometry(.15, .013, .032).rotateZ(s * .28).translate(s * .80, courbe(M.ceinture, .66) + .052, .66), noir)); // bras de rétroviseur
+      p.push(teinter(new THREE.BoxGeometry(.008, .006, .46).rotateY(s * .0 + .95).translate(s * .22 + .08, courbe(M.toit, M.parebrise[1]) + .012, M.parebrise[1] + .02), noir)); // essuie-glace
+      for (const x of M.capot === 0 ? [.09] : [.44, .56]) { const e = M.capot === 0 ? .060 : .046, y = M.capot === 0 ? .43 : .315, z = zar(x) + (M.capot === 0 ? -.01 : .03); p.push(teinter(new THREE.CylinderGeometry(e, e, .20, 28, 1, true).rotateX(Math.PI / 2).translate(s * x, y, z + .06), 0x5f6366), teinter(new THREE.CircleGeometry(e * .97, 26).rotateY(Math.PI).translate(s * x, y, z + .02), 0x040404), teinter(new THREE.TorusGeometry(e, .006, 8, 30).translate(s * x, y, z - .04), 0xa9adb0)); }
     }
-    for (let k = -3; k <= 3; k++) p.push(b(.012, .10, .24, k * .105, .285, -2.05, carb));
+    for (const x of [-.36, -.22, -.075, .075, .22, .36]) p.push(teinter(new THREE.BoxGeometry(.012, .125, .26).translate(x, .285, zar(x) + .09), carb)); // ailettes du diffuseur
+    p.push(b(.030, .020, .018, 0, .30, zar(0) + .02, 0x5a0804)); // feu de brouillard
     if (M.aileron) {
       const e = new THREE.Shape(); e.moveTo(-.16, 0); e.quadraticCurveTo(0, -.035, .15, .008); e.quadraticCurveTo(0, .012, -.16, .03); // profil d'aile
-      const g = new THREE.ExtrudeGeometry(e, { depth: 1.62, bevelEnabled: false, curveSegments: 10 }).translate(0, 0, -.81).rotateY(-Math.PI / 2).translate(0, 1.19, -1.90); g.deleteAttribute("uv"); g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)); p.push(teinter(g, carb));
-      for (const s of [-1, 1]) p.push(b(.012, .17, .36, s * .815, 1.18, -1.90, carb), teinter(new THREE.BoxGeometry(.018, .36, .10).rotateX(.25).translate(s * .46, 1.01, -1.80), noir));
+      const g = new THREE.ExtrudeGeometry(e, { depth: 1.62, bevelEnabled: false, curveSegments: 10 }).translate(0, 0, -.81).rotateY(-Math.PI / 2).translate(0, 1.165, -1.95); g.deleteAttribute("uv"); g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)); p.push(teinter(g, carb));
+      for (const s of [-1, 1]) p.push(b(.012, .17, .36, s * .815, 1.155, -1.95, carb), teinter(new THREE.BoxGeometry(.018, .36, .10).rotateX(.30).translate(s * .46, .985, -1.84), noir));
     }
     return THREE.mergeGeometries(p.map(g => { g.morphAttributes = {}; return g; }));
   }
   function retros(M) {
-    const p = []; for (const s of [-1, 1]) { const g = new THREE.SphereGeometry(1, 20, 14).scale(.105, .062, .060), q = g.attributes.position; for (let i = 0; i < q.count; i++) if (q.getZ(i) < -.02) q.setZ(i, -.02 + (q.getZ(i) + .02) * .15); g.computeVertexNormals(); p.push(g.translate(s * .925, courbe(M.ceinture, .62) + .085, .62)); }
+    const p = []; for (const s of [-1, 1]) { const g = new THREE.SphereGeometry(1, 20, 14).scale(.105, .062, .060), q = g.attributes.position; for (let i = 0; i < q.count; i++) if (q.getZ(i) < -.02) q.setZ(i, -.02 + (q.getZ(i) + .02) * .15); g.computeVertexNormals(); p.push(g.translate(s * .935, courbe(M.ceinture, .66) + .085, .66)); }
     return THREE.mergeGeometries(p);
   }
 
@@ -202,7 +249,7 @@ const ModeleVoiture = (() => {
   function creer(modele, couleur, avance = true) {
     if (!pneuG) roues();
     const M = MODELES[modele] || MODELES[0], C = COULEURS[couleur] || COULEURS[0];
-    M.fin ||= carrosserie(M, avance ? 116 : 64, avance ? 50 : 28); M.simple ||= carrosserie(M, 40, 18);
+    M.fin ||= avance ? carrosserie(M, 150, 96, 34, true) : carrosserie(M, 84, 56, 20, true); M.moyen ||= carrosserie(M, 70, 48, 16, true); M.simple ||= carrosserie(M, 34, 20, 6, false);
     piecesG[M.nom] ||= pieces(M); ferG[M.nom] ||= retros(M);
     partages.pneu ||= new THREE.MeshStandardMaterial({ color: 0x0c0c0d, roughness: 0.86 });
     partages.jante ||= new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.9, roughness: 0.30 });
@@ -215,16 +262,18 @@ const ModeleVoiture = (() => {
     const groupe = new THREE.Group(), caisse = new THREE.Group(); groupe.add(caisse);
     const mat = materiauCarrosserie(M, C, etat, avance), corps = new THREE.Mesh(M.fin, mat);
     const retro = new THREE.Mesh(ferG[M.nom], partages.retro ||= new THREE.MeshStandardMaterial({ color: 0x0a0a0b, roughness: .22 }));
-    caisse.add(corps, new THREE.Mesh(piecesG[M.nom], partages.pieces), retro);
-    const flammes = [-1, 1].map(s => { const f = flamme(etat); f.position.set(s * .46, .315, -2.16); f.scale.set(1.5, 1.5, 1.25); caisse.add(f); return f; });
+    // Une version simple de la carrosserie sert pour l'ombre et pour le reflet : même silhouette, vingt fois moins de calculs.
+    const ombre = new THREE.Mesh(M.simple, partages.ombre ||= new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false })), miroir = new THREE.Mesh(M.simple, mat); ombre.castShadow = true;
+    caisse.add(ombre, miroir, corps, new THREE.Mesh(piecesG[M.nom], partages.pieces), retro);
+    const flammes = [-1, 1].map(s => { const f = flamme(etat); f.position.set(s * (M.capot === 0 ? .09 : .50), M.capot === 0 ? .43 : .315, -2.10); f.scale.set(1.5, 1.5, 1.25); caisse.add(f); return f; });
     const rs = [];
     for (const [z, av] of [[AV, 1], [AR, 0]]) for (const s of [-1, 1]) {
       const pivot = new THREE.Group(), cote = new THREE.Group(), tourne = new THREE.Group();
-      pivot.position.set(s * (courbe(M.large, z) - .135), RAYON, z); if (s < 0) cote.rotation.y = Math.PI;
+      pivot.position.set(s * (courbe(M.large, z) - .128), RAYON, z); if (s < 0) cote.rotation.y = Math.PI;
       const mp = new THREE.Mesh(pneuG, partages.pneu), mj = new THREE.Mesh(janteG, partages.jante); tourne.add(mp, mj); cote.add(tourne, new THREE.Mesh(etrierG, partages.etrier)); pivot.add(cote); groupe.add(pivot); rs.push({ pivot, tourne, av, s, mp, mj });
     }
     const sol = new THREE.Mesh(new THREE.PlaneGeometry(2.84, 5.3).rotateX(-Math.PI / 2), partages.sol); sol.position.y = 0.035; groupe.add(sol);
-    groupe.traverse(o => { if (o.isMesh && o !== sol && !flammes.includes(o)) { o.castShadow = true; o.receiveShadow = true; } if (o !== sol) o.layers.enable(1); });
+    groupe.traverse(o => { if (o.isMesh && o !== sol && !flammes.includes(o)) { o.castShadow = true; o.receiveShadow = true; } if (o !== sol) o.layers.enable(1); }); corps.castShadow = false; corps.layers.set(0); ombre.layers.set(0); ombre.receiveShadow = false; miroir.layers.set(1); miroir.castShadow = false;
     let angle = 0;
     // e : { x, y, z, cap, tangage, roulis, inclinaison, plongee, braquage, vitesse, frein, turbo }
     function poser(e, dt, temps, camera) {
@@ -233,7 +282,7 @@ const ModeleVoiture = (() => {
       angle += e.vitesse * dt / RAYON; for (const r of rs) { r.tourne.rotation.x = r.s < 0 ? -angle : angle; if (r.av) r.pivot.rotation.y = e.braquage; }
       etat.frein.value += ((e.frein ? 1 : 0) - etat.frein.value) * Math.min(1, dt * 18); etat.turbo.value += ((e.turbo ? 1 : 0) - etat.turbo.value) * Math.min(1, dt * 12); etat.temps.value = temps;
       for (const f of flammes) f.visible = etat.turbo.value > 0.02;
-      if (camera) { const d = groupe.position.distanceToSquared(camera.position); corps.geometry = d < 26 * 26 ? M.fin : M.simple; const pres = d < 15 * 15; for (const r of rs) { r.mp.geometry = pres ? pneuG : pneuS; r.mj.geometry = pres ? janteG : janteS; } }
+      if (camera) { const d = groupe.position.distanceToSquared(camera.position); corps.geometry = d < 11 * 11 ? M.fin : d < 45 * 45 ? M.moyen : M.simple; miroir.visible = d < 60 * 60; const pres = d < 15 * 15; for (const r of rs) { r.mp.geometry = pres ? pneuG : pneuS; r.mj.geometry = pres ? janteG : janteS; } }
     }
     return { groupe, poser, etat };
   }

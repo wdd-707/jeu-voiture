@@ -3,6 +3,17 @@ const Decor = (() => {
   function affiche(l, h, dessin) { const c = document.createElement("canvas"); c.width = l; c.height = h; dessin(c.getContext("2d"), l, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; }
   const police = (t, g = 700) => `italic ${g} ${t}px "Barlow Condensed", "Arial Narrow", sans-serif`;
 
+  // Objets légers percutés : ils basculent, volent et retombent.
+  const mobiles = new Set(), M1 = new THREE.Matrix4(), M2 = new THREE.Matrix4();
+  function animer(dt) {
+    for (const m of mobiles) {
+      m.t += dt; m.v *= Math.exp(-dt * (m.roule ? 1.1 : 2.2)); m.d = (m.d || 0) + m.v * dt; m.angle = m.roule ? (m.angle || 0) + m.v * dt * 1.6 : Math.min(1.5, (m.angle || 0) + (1.5 + m.v * .5) * dt * (1 + (m.angle || 0) * 2)); m.vy = (m.vy ?? (m.saut || m.v * .22)) - 9.8 * dt; m.h = (m.h || 0) + m.vy * dt;
+      const x = m.base.x + m.dx * m.d, z = m.base.z + m.dz * m.d, sol = Terrain.relief(x, z) - Terrain.relief(m.base.x, m.base.z) + (m.roule ? .33 - Math.min(.19, m.base.y - Terrain.relief(m.base.x, m.base.z)) - (m.base.y - Terrain.relief(m.base.x, m.base.z) - .14) : .05);
+      if (m.h < sol) { m.h = sol; m.vy = m.vy < -1.5 ? -m.vy * .4 : 0; }
+      m.poser(M1.makeTranslation(x, m.base.y + m.h, z).multiply(M2.makeRotationAxis(m.axe, m.angle)).multiply(new THREE.Matrix4().makeTranslation(-m.base.x, -m.base.y, -m.base.z))); if (m.t > 6 || (m.v < .15 && m.t > 1.2)) mobiles.delete(m);
+    }
+  }
+
   function creer(scene) {
     const metal = new THREE.MeshStandardMaterial({ color: 0x3a3d40, metalness: 0.8, roughness: 0.45 }), noir = new THREE.MeshStandardMaterial({ color: 0x0c0c0d, roughness: 0.9 });
     const ajouter = (g, m, refl) => { const o = new THREE.Mesh(g, m); o.castShadow = o.receiveShadow = true; if (refl) o.layers.enable(1); scene.add(o); return o; };
@@ -28,10 +39,13 @@ const Decor = (() => {
     }
     const pl = new THREE.BoxGeometry(1.0, 1.0, .05).translate(0, 1.35, 0), pied = new THREE.BoxGeometry(.08, 1.2, .08).translate(0, .4, -.05);
     const dos = new THREE.MeshStandardMaterial({ color: 0x55585a, roughness: .6, metalness: .5 }), devant = new THREE.MeshStandardMaterial({ map: chevron, roughness: .55 });
+    const chutes = [];
     const A = new THREE.InstancedMesh(pl, [dos, dos, dos, dos, devant, dos], poses.length), B = new THREE.InstancedMesh(pied, metal, poses.length), o = new THREE.Object3D();
     poses.forEach((p, n) => { const q = Piste.point(p.i * Piste.pas, p.gauche ? 11.2 : -11.2); o.position.set(q.x, Terrain.relief(q.x, q.z), q.z); o.rotation.set(0, q.cap + Math.PI + (p.gauche ? .35 : -.35), 0); o.scale.setScalar(1);
       // Vu par le conducteur, le chevron doit pointer vers l'intérieur du virage.
-      if (p.gauche) o.rotateZ(0); o.updateMatrix(); const M = o.matrix.clone(); if (p.gauche) { M.multiply(new THREE.Matrix4().makeTranslation(0, 1.35, 0)).multiply(new THREE.Matrix4().makeRotationZ(Math.PI)).multiply(new THREE.Matrix4().makeTranslation(0, -1.35, 0)); } A.setMatrixAt(n, M); B.setMatrixAt(n, o.matrix); });
+      if (p.gauche) o.rotateZ(0); o.updateMatrix(); const M = o.matrix.clone(); if (p.gauche) { M.multiply(new THREE.Matrix4().makeTranslation(0, 1.35, 0)).multiply(new THREE.Matrix4().makeRotationZ(Math.PI)).multiply(new THREE.Matrix4().makeTranslation(0, -1.35, 0)); } A.setMatrixAt(n, M); B.setMatrixAt(n, o.matrix);
+      const mb = o.matrix.clone(), base = o.position.clone();
+      Vegetation.ajouterObstacle({ x: q.x, z: q.z, r: .35, masse: 45, surChoc: (dx, dz, v) => mobiles.add({ t: 0, base, axe: new THREE.Vector3(dz, 0, -dx).normalize(), dx, dz, v: Math.min(16, v * .6), poser(M4) { A.setMatrixAt(n, M4.clone().multiply(M)); B.setMatrixAt(n, M4.clone().multiply(mb)); A.instanceMatrix.needsUpdate = B.instanceMatrix.needsUpdate = true; } }) }); });
     for (const m of [A, B]) { m.castShadow = m.receiveShadow = true; m.frustumCulled = false; scene.add(m); }
 
     // Grandes bannières (marques inventées)
@@ -48,8 +62,9 @@ const Decor = (() => {
     // Piles de pneus près du départ
     const pneu = new THREE.TorusGeometry(.33, .15, 10, 22).rotateX(Math.PI / 2), pos = []; for (const s of [-1, 1]) for (let k = 0; k < 16; k++) for (let y = 0; y < 3; y++) pos.push([Piste.point(-40 + k * .98 * 5.2, s * 12.2), y]);
     const T = new THREE.InstancedMesh(pneu, noir, pos.length), col = new THREE.Color();
-    pos.forEach(([p, y], n) => { o.position.set(p.x, Terrain.relief(p.x, p.z) + .14 + y * .27, p.z); o.rotation.set(0, n, 0); o.updateMatrix(); T.setMatrixAt(n, o.matrix); T.setColorAt(n, y === 1 ? col.setRGB(28, 27, 25) : col.setRGB(1, 1, 1)); if (!y) Vegetation.ajouterObstacle({ x: p.x, z: p.z, r: .48 }); });
+    pos.forEach(([p, y], n) => { o.position.set(p.x, Terrain.relief(p.x, p.z) + .14 + y * .27, p.z); o.rotation.set(0, n, 0); o.updateMatrix(); T.setMatrixAt(n, o.matrix); T.setColorAt(n, y === 1 ? col.setRGB(28, 27, 25) : col.setRGB(1, 1, 1)); if (!y) Vegetation.ajouterObstacle({ x: p.x, z: p.z, r: .48, masse: 70, surChoc: (dx, dz, v) => { for (let k = 0; k < 3; k++) { const m = new THREE.Matrix4(), i = n + k; T.getMatrixAt(i, m); const a = (Math.random() - .5) * 1.1, X = dx * Math.cos(a) - dz * Math.sin(a), Z = dx * Math.sin(a) + dz * Math.cos(a);
+        mobiles.add({ t: 0, base: new THREE.Vector3(p.x, Terrain.relief(p.x, p.z) + .14 + k * .27, p.z), axe: new THREE.Vector3(Z, 0, -X).normalize(), dx: X, dz: Z, v: v * (.55 + k * .22), saut: 1.5 + k * 1.4 + Math.random() * 2, roule: true, poser(M4) { T.setMatrixAt(i, M4.clone().multiply(m)); T.instanceMatrix.needsUpdate = true; } }); } } }); });
     T.castShadow = T.receiveShadow = true; T.frustumCulled = false; scene.add(T);
   }
-  return { creer };
+  return { creer, animer };
 })();

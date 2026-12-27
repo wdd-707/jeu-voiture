@@ -47,7 +47,7 @@ const Piste = (() => {
       const [ax, az] = p(m(i - k)), [bx, bz] = p(i), [cx, cz] = p(m(i + k));
       const c1 = Math.atan2(bx - ax, bz - az), c2 = Math.atan2(cx - bx, cz - bz);
       courbure[i] = angleCourt(c2 - c1) / (k * pas);
-      vitesse[i] = Math.min(75, Math.sqrt(12.5 / Math.max(1e-4, Math.abs(courbure[i]))));
+      vitesse[i] = Math.min(75, Math.sqrt(11.9 / Math.max(1e-4, Math.abs(courbure[i]))));
     }
     for (let i = 2 * N; i >= 0; i--) { // il faut freiner avant le virage
       const a = m(i), b = m(i + 1);
