@@ -52,6 +52,7 @@
   const nIAamis = choix("nbIAamis", [0, 1, 2, 3].map(n => [n, n]), 0, () => majSalon()), nToursAmis = choix("nbToursAmis", [1, 2, 3, 5].map(n => [n, n]), 2);
   choix("qualite", [["auto", "Auto"], ["bas", "Bas"], ["moyen", "Moyen"], ["eleve", "Élevé"], ["ultra", "Ultra"]], voulue, v => { stock.ecrire("qualite2", v); if (!reseau.pair) location.href = location.pathname + (location.protocol === "file:" ? "" : location.search.replace(/[?&]qualite=\w+/, "")); });
   const nettete = stock.lire("nettete", "auto"); rendu.regler(nettete); choix("nettete", [["fluide", "Fluidité"], ["auto", "Auto"], ["max", "Maximum"]], nettete, v => { stock.ecrire("nettete", v); rendu.regler(v); });
+  const modeCarte = stock.lire("carte", "tourne"); Interface.reglerCarte(modeCarte); choix("modeCarte", [["tourne", "Tourne avec moi"], ["fixe", "Fixe"]], modeCarte, v => { stock.ecrire("carte", v); Interface.reglerCarte(v); });
   rendu.flou = stock.lire("flou", true); choix("flou", [[true, "Oui"], [false, "Non"]], rendu.flou, v => { rendu.flou = v; stock.ecrire("flou", v); });
   $("noteQualite").textContent = `Niveau utilisé : ${{ bas: "bas", moyen: "moyen", eleve: "élevé", ultra: "ultra" }[nomQ]}. Tous les niveaux ont les mêmes effets, plus ou moins fins. Changer recharge la page. La résolution s'adapte toute seule pour rester fluide.`;
   const prises = () => reseau.pair ? gens.map(g => g.couleur) : [profil.couleur];
@@ -170,10 +171,11 @@
     if (dt > 0 || etat === "menu") placerCamera(dt || 1e-3, eMoi); moi.vue.groupe.visible = camMode < 2 || etat === "menu";
     Vegetation.animer(dt); Decor.animer(dt); ciel.regler(Terrain.desert(moi.v.x, moi.v.z), dt || .016, temps, rendu.coupe); for (const p of participants) p.vue.etat.phares.value = melange(.45, 1, METEO.value); Vegetation.suivre(camera, temps); rendu.vueInterieure = camMode > 1; moi.v.moi = true; effets.mettreAJour(dt, rendu.hauteur, moi.v, camera); const d = camera.getWorldDirection(B); ciel.suivre(camera.position.x + d.x * 34, moi.v.y, camera.position.z + d.z * 34);
     son.conduire(moi.v, moi.gaz || 0, etat !== "menu" && !enPause); scene.updateMatrixWorld(); rendu.image(scene, camera, eMoi, moi.vue.groupe.matrixWorld, etat === "menu" ? 0 : dt, temps);
+    if (etat !== "menu") Interface.carte(participants); // à chaque image, pour tourner sans saccade
     if (etat !== "menu" && (hud += dt) > .07) { hud = 0; afficher(); }
   }
   function afficher() {
-    Interface.compteur(moi.v, son.rapport); Interface.carte(participants);
+    Interface.compteur(moi.v, son.rapport);
     if (mode === "libre") { $("tours").textContent = "Balade libre"; $("temps").textContent = ""; $("meilleur").textContent = `Route : ${Math.round(moi.v.piste.distance)} m`; return; }
     const o = ordre(), i = o.indexOf(moi), s = moi.suivi; $("place").innerHTML = `<b>${i + 1}</b><span>/${o.length}</span>`; $("tours").textContent = `Tour ${borner(s.tour, 1, tours)}/${tours}`; $("temps").textContent = Interface.temps(moi.fini ?? chrono); $("meilleur").textContent = s.temps.length ? `Meilleur tour ${Interface.temps(Math.min(...s.temps))}` : "";
     const g = progression(moi); Interface.classement(o.map(p => { const e = (progression(p) - g) / Math.max(18, Math.abs(moi.v.vitesse)); return { nom: p.nom, moi: p.moi, info: p.moi ? "" : p.fini !== null ? "arrivé" : (e > 0 ? "+" : "−") + Math.abs(e).toFixed(1) + " s" }; }));

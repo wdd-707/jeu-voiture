@@ -62,7 +62,7 @@ const Commandes = (() => {
   // Pavé tactile (glisser à deux doigts), souris ou doigt sur l'écran (glisser), manette (stick droit), touche V (vue de l'avant).
   // Dès qu'on lâche, la caméra revient toute seule à sa place.
   const regard = { a: 0, h: 0, tenu: false, defile: 0 }, zone = document.getElementById("jeu"); let doigt = null, px = 0, py = 0;
-  const tourner = (dx, dy, k) => { regard.a = angleCourt(regard.a + dx * k); regard.h = borner(regard.h + dy * k * .7, -.12, 1.05); };
+  const tourner = (dx, dy, k) => { regard.a = angleCourt(regard.a - dx * k); regard.h = borner(regard.h + dy * k * .7, -.12, 1.05); };
   zone.addEventListener("pointerdown", e => { if (!api.enJeu || doigt !== null) return; doigt = e.pointerId; px = e.clientX; py = e.clientY; zone.setPointerCapture(doigt); });
   zone.addEventListener("pointermove", e => { if (e.pointerId !== doigt) return; regard.tenu = true; tourner(e.clientX - px, e.clientY - py, .0062); px = e.clientX; py = e.clientY; });
   const lacher = e => { if (e.pointerId === doigt) { doigt = null; regard.tenu = false; } }; for (const t of ["pointerup", "pointercancel", "lostpointercapture"]) zone.addEventListener(t, lacher);

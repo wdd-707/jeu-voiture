@@ -29,6 +29,8 @@ Jeu de course en monde ouvert, en 3D, jouable dans le navigateur : contre l'ordi
 
 Sur téléphone, des boutons apparaissent à l'écran.
 
+La mini-carte tourne avec la voiture ; on peut la rendre fixe dans « Réglages et commandes ».
+
 ## Jouer avec des amis
 
 1. « Course avec des amis », puis « Créer une partie ».
