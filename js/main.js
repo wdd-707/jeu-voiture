@@ -1,43 +1,195 @@
-// Boucle du jeu : lire les commandes, calculer la physique, dessiner.
-(() => {
-  const element = id => document.getElementById(id);
-  let scene;
-  try {
-    scene = new Scene(element("jeu"));
-  } catch (e) {
-    console.error(e);
-    element("erreur").textContent = "La 3D n'a pas pu démarrer. Active l'accélération matérielle dans les réglages du navigateur, puis recharge la page.";
-    element("erreur").hidden = false;
-    return;
+// Chef d'orchestre : chargement, menus, déroulement des courses et boucle du jeu.
+(async () => {
+  const { $, profil, stock, choix, volet, message } = Interface;
+  const PAS = 1 / 60, params = new URLSearchParams(location.search), souffler = () => new Promise(r => setTimeout(r, 0));
+  const NOMS_IA = ["Yasmine", "Théo", "Inès", "Karim", "Louise", "Sacha"];
+
+  // ---------- Qualité ----------
+  function deviner() {
+    if (matchMedia("(pointer: coarse)").matches) return "bas";
+    try { const g = document.createElement("canvas").getContext("webgl2"), e = g.getExtension("WEBGL_debug_renderer_info"), n = String(g.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : g.RENDERER)); g.getExtension("WEBGL_lose_context")?.loseContext(); return /RTX|GTX|Radeon (RX|Pro)|Apple M|Arc/i.test(n) ? "eleve" : /swiftshader|llvmpipe|basic render/i.test(n) || stock.lire("lent", false) ? "bas" : "moyen"; } catch { return "moyen"; }
+  }
+  const voulue = params.get("qualite") || stock.lire("qualite", "auto"), nomQ = REGLAGES.qualite[voulue] ? voulue : deviner(), q = REGLAGES.qualite[nomQ];
+
+  let rendu; const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(55, 1, 0.4, 9000);
+  async function etape(t, a, f) { $("etape").textContent = t; $("avance").style.width = a + "%"; await souffler(); await souffler(); return f(); }
+  try { rendu = new Rendu($("jeu"), q); } catch (e) { console.error(e); $("etape").textContent = "La 3D n'a pas pu démarrer. Active l'accélération matérielle dans les réglages du navigateur, puis recharge la page."; return; }
+  try { await Promise.race([Promise.all(["500", "600", "italic 700"].map(p => document.fonts.load(p + " 20px 'Barlow Condensed'"))), new Promise(r => setTimeout(r, 1500))]); } catch {}
+
+  const tex = await etape("Fabrication des matières", 8, () => Textures.fabriquer(rendu.r, nomQ === "bas" ? 512 : 1024));
+  await etape("Relief et tracé de la route", 22, () => Terrain.construire());
+  const plantes = await etape("Plantation de la forêt", 38, () => Vegetation.placer());
+  const ciel = await etape("Ciel et nuages", 50, () => Atmosphere.creer(rendu.r, scene));
+  ciel.soleil.shadow.mapSize.set(q.ombre, q.ombre);
+  await etape("Construction du paysage", 60, () => { Terrain.creerMasque(plantes.filter(o => o.h > 0)); scene.add(Terrain.maillageTerrain(Terrain.materiauSol(tex, q.details))); scene.add(Terrain.maillageRoute(Terrain.materiauRoute(tex, q.details, rendu.reflet))); });
+  await etape("Arbres, rochers et herbe", 72, () => { Vegetation.creer(rendu.r, scene, tex, q); Decor.creer(scene); });
+  const effets = new Effets(scene), son = new Son(), avance = nomQ !== "bas"; Interface.dessinerFond();
+  await etape("Lumière et reflets", 84, () => { const p = Piste.point(18); const l = new THREE.Vector3(p.x, p.y + 1.6, p.z); camera.position.copy(l); Vegetation.suivre(camera, 0); ciel.suivre(p.x, p.y, p.z); scene.updateMatrixWorld(true); ciel.photographier(l); });
+
+  // ---------- État de la partie ----------
+  let etat = "menu", mode = "menu", tours = 2, chrono = 0, participants = [], moi = null, config = null, enPause = false, camMode = 0, manuel = false, temps = 0, secousse = 0, rotationMenu = 0, tFini = 0;
+
+  function retirer(p) { scene.remove(p.vue.groupe); participants.splice(participants.indexOf(p), 1); }
+  function vider() { while (participants.length) retirer(participants[0]); moi = null; effets.effacer(); }
+  const grille = n => [-9 - n * 7.5, n % 2 ? 2.7 : -2.7];
+  function ajouter(d, n) { // d : { id, nom, modele, couleur, type: "moi" | "ia" | "distant" }
+    const [s, l] = grille(n), v = d.type === "distant" ? new VoitureDistante(d.modele, s, l) : new Voiture(d.modele); if (v.placer) v.placer(s, l);
+    const p = { ...d, v, moi: d.type === "moi", suivi: new Suivi(), vue: ModeleVoiture.creer(d.modele, d.couleur, avance), avant: { x: v.x, y: v.y, z: v.z, cap: v.cap }, fini: null };
+    if (d.type === "ia") p.pilote = new Pilote(v, d.niveau, n); if (p.moi) moi = p; scene.add(p.vue.groupe); participants.push(p); v.piste = Piste.situer(v.x, v.z, v.indice); return p;
+  }
+  function demarrer(c) { // c : { mode: "course" | "libre", tours, voitures }
+    config = c; vider(); mode = c.mode; tours = c.tours; c.voitures.forEach((d, n) => ajouter(d, n)); chrono = 0; tFini = 0; etat = mode === "libre" ? "course" : "compte"; compte = 4.2; dernierBip = 9;
+    $("menu").hidden = true; $("pause").hidden = true; $("tableau").hidden = false; $("boutons").hidden = false; $("place").hidden = $("classement").hidden = mode === "libre"; $("chronos").hidden = false; enPause = false; Commandes.enJeu = true; Commandes.toutRelacher(); document.activeElement && document.activeElement.blur(); placerCamera(1); rendu.coupe = true; $("compte").textContent = "";
+    if (mode === "libre") message("La carte est à toi : quitte la route quand tu veux", 4);
+  }
+  let compte = 0, dernierBip = 9;
+  function menu(v = "accueil") {
+    etat = "menu"; mode = "menu"; vider(); ajouter({ id: 0, ...profil, type: "moi" }, 0); moi.v.placer(26, 1.2); $("tableau").hidden = $("boutons").hidden = $("pause").hidden = true; Commandes.enJeu = false; enPause = false; $("compte").textContent = ""; message(""); volet(v); placerCamera(1); rendu.coupe = true;
   }
 
-  const voiture = new Voiture();
-  const pas = REGLAGES.affichage.pasPhysique;
-  let avant = performance.now(), reste = 0, images = 0, debut = avant;
+  // ---------- Menus ----------
+  const nIA = choix("nbIA", [0, 1, 2, 3, 4].map(n => [n, n]), stock.lire("ia", 4), v => stock.ecrire("ia", v)), nTours = choix("nbTours", [1, 2, 3, 5].map(n => [n, n]), REGLAGES.course.tours), niveau = choix("niveau", [[.84, "Facile"], [.93, "Moyen"], [1.01, "Difficile"]], stock.lire("niveau", .93), v => stock.ecrire("niveau", v));
+  const nIAamis = choix("nbIAamis", [0, 1, 2, 3].map(n => [n, n]), 0, () => majSalon()), nToursAmis = choix("nbToursAmis", [1, 2, 3, 5].map(n => [n, n]), 2);
+  choix("qualite", [["auto", "Auto"], ["bas", "Bas"], ["moyen", "Moyen"], ["eleve", "Élevé"], ["ultra", "Ultra"]], voulue, v => { stock.ecrire("qualite", v); stock.ecrire("lent", false); if (!reseau.pair) location.href = location.pathname + (location.protocol === "file:" ? "" : location.search.replace(/[?&]qualite=\w+/, "")); });
+  $("noteQualite").textContent = `Niveau utilisé : ${{ bas: "bas", moyen: "moyen", eleve: "élevé", ultra: "ultra" }[nomQ]}. Changer recharge la page. La résolution s'adapte toute seule pour rester fluide.`;
+  const prises = () => reseau.pair ? gens.map(g => g.couleur) : [profil.couleur];
+  const ia = (n, base = 10) => Array.from({ length: n }, (_, i) => ({ id: base + i, nom: NOMS_IA[i], modele: (profil.modele + i + 1) % 3, couleur: [1, 7, 5, 4, 6, 3, 2, 0].filter(c => !prises().includes(c))[i], type: "ia", niveau: niveau.valeur * (1 - i * .012) }));
+  const solo = () => demarrer({ mode: "course", tours: nTours.valeur, voitures: [...ia(nIA.valeur), { id: 0, ...profil, type: "moi" }] });
+  const balade = () => demarrer({ mode: "libre", tours: 0, voitures: [{ id: 0, ...profil, type: "moi" }] });
+  $("partir").onclick = () => { son.demarrer(); solo(); }; $("balade").onclick = () => { son.demarrer(); balade(); };
+  document.querySelectorAll("[data-aller]").forEach(b => b.onclick = () => { volet(b.dataset.aller); if (b.dataset.aller === "garage") garage(); }); document.querySelectorAll(".retour").forEach(b => b.onclick = () => volet("accueil"));
 
-  function image(maintenant) {
-    const dt = Math.max(0, Math.min(0.1, (maintenant - avant) / 1000));
-    avant = maintenant;
+  function garage() {
+    const M = ModeleVoiture.MODELES[profil.modele]; $("nomVoiture").textContent = M.nom; $("typeVoiture").textContent = M.type; $("fiche").innerHTML = [["Vitesse", M.vitesse], ["Accélération", M.acceleration], ["Tenue de route", M.adherence]].map(([n, v]) => `<dt>${n}</dt><dd><i style="width:${Math.round(borner((v - .9) / .2, 0, 1) * 70 + 25)}%"></i></dd>`).join("");
+    choix("modeles", ModeleVoiture.MODELES.map((m, i) => [i, m.nom]), profil.modele, v => { profil.modele = v; changer(); });
+    $("couleurs").replaceChildren(...ModeleVoiture.COULEURS.map((c, i) => { const b = document.createElement("button"); b.style.background = Interface.hex(i); b.setAttribute("aria-label", c.nom); b.title = c.nom; b.setAttribute("aria-pressed", i === profil.couleur); b.onclick = () => { profil.couleur = i; changer(); }; return b; }));
+  }
+  function changer() { stock.ecrire("profil", profil); const r = rotationMenu; menu("garage"); rotationMenu = r; garage(); }
 
-    if (Commandes.actif("recommencer")) { voiture.recommencer(); scene.recentrer(voiture); }
+  // ---------- Partie entre amis ----------
+  let gens = [], enCours = false;
+  const fiche = j => ({ id: j.id, nom: String(j.nom || "Pilote").slice(0, 14), modele: borner(j.modele | 0, 0, 2), couleur: borner(j.couleur | 0, 0, 7) });
+  const reseau = new Reseau({
+    pret(code) { gens = [fiche({ id: 0, ...profil })]; $("codeSalon").textContent = code; $("lien").value = (location.protocol === "file:" ? REGLAGES.adresse : location.origin + location.pathname) + "?partie=" + code; salon(true); },
+    arrivee(id, m) { const j = fiche({ ...m, id }), pris = gens.map(g => g.couleur); if (pris.includes(j.couleur)) j.couleur = [0, 1, 7, 4, 2, 3, 5, 6].find(c => !pris.includes(c)); gens.push(j); message(`${j.nom} arrive`); if (enCours && mode === "libre") { reseau.diffuser({ t: "ajout", j }, id); ajouter({ ...j, type: "distant" }, participants.length % 5); envoyerDepart(id); } majSalon(); },
+    depart(id) { const j = gens.find(g => g.id === id); gens = gens.filter(g => g.id !== id); reseau.diffuser({ t: "parti", id }); partir(id, j); majSalon(); },
+    message(m, de) {
+      if (reseau.hote) { if (m.t === "fini") { noterArrivee(de, m.temps); reseau.diffuser({ t: "fini", id: de, temps: m.temps }, de); } return; }
+      if (m.t === "plein") { reseau.fermer(); echec("Cette partie est déjà complète."); }
+      else if (m.t === "salon") { reseau.id = m.toi; gens = m.gens.map(fiche); enCours = m.enCours; $("codeSalon").textContent = reseau.code; if (m.retour || etat === "menu") { if (etat !== "menu") menu("salon"); salon(false); } }
+      else if (m.t === "depart") { enCours = true; demarrer({ mode: m.mode, tours: m.tours, voitures: m.voitures.map(v => ({ ...fiche(v), type: v.id === reseau.id ? "moi" : "distant" })) }); }
+      else if (m.t === "ajout" && etat !== "menu") ajouter({ ...fiche(m.j), type: "distant" }, participants.length % 5);
+      else if (m.t === "parti") { partir(m.id, gens.find(g => g.id === m.id)); gens = gens.filter(g => g.id !== m.id); }
+      else if (m.t === "fini") noterArrivee(m.id, m.temps);
+    },
+    etats(l, de) { for (const e of l) { if (!Array.isArray(e) || e.length < 15 || !e.every(Number.isFinite)) continue; if (de !== undefined) e[0] = de; const p = participants.find(p => p.id === e[0]); if (p && p.type === "distant") { p.v.recevoir(e); p.etat = e; } } },
+    erreur(t) { reseau.fermer(); echec(t === "peer-unavailable" ? "Cette partie n'existe pas ou n'existe plus. Demande un nouveau lien." : t === "delai" ? "Pas de réponse. Vérifie le code, ou essaie un autre réseau : certains Wi-Fi d'école bloquent ces connexions." : "Le service de mise en relation ne répond pas. Vérifie ta connexion, puis réessaie."); },
+    coupure() { echec("La partie est terminée : la personne qui l'a créée est partie."); }
+  });
+  function partir(id, j) { const p = participants.find(p => p.id === id); if (p && etat !== "menu") { retirer(p); message(`${j ? j.nom : "Un joueur"} a quitté la partie`); } }
+  function echec(t) { enCours = false; menu("amis"); message(""); $("tableau").hidden = true; $("amis").querySelector("p").textContent = t; boutonsAmis(false); }
+  function boutonsAmis(occupe) { $("creer").disabled = $("rejoindre").disabled = occupe; $("creer").textContent = occupe ? "Connexion en cours…" : "Créer une partie"; }
+  function salon(hote) { volet("salon"); boutonsAmis(false); document.querySelectorAll(".hote").forEach(e => e.hidden = !hote); $("attente").hidden = hote; $("attente").textContent = enCours ? "Une course est en cours. Tu participeras à la prochaine." : "En attente du départ, lancé par la personne qui a créé la partie."; majSalon(); }
+  function majSalon() { const n = Math.min(nIAamis.valeur, REGLAGES.course.maxVoitures - gens.length); Interface.joueurs([...gens, ...(reseau.hote ? ia(Math.max(0, n)) : [])]); if (reseau.hote) for (const g of gens) if (g.id) reseau.envoyer({ t: "salon", gens, toi: g.id, enCours }, g.id); }
+  let departAmis;
+  function envoyerDepart(id) { const m = { ...departAmis, voitures: participants.map(p => ({ ...fiche(p) })) }; id === undefined ? reseau.diffuser(m) : reseau.envoyer(m, id); }
+  function lancer(modeA) { son.demarrer(); enCours = true; const n = modeA === "libre" ? 0 : Math.max(0, Math.min(nIAamis.valeur, REGLAGES.course.maxVoitures - gens.length)); departAmis = { t: "depart", mode: modeA, tours: nToursAmis.valeur };
+    demarrer({ mode: modeA, tours: nToursAmis.valeur, voitures: [...ia(n), ...gens.map(g => ({ ...g, type: g.id === 0 ? "moi" : "distant" }))] }); envoyerDepart(); }
+  $("lancer").onclick = () => lancer("course"); $("lancerBalade").onclick = () => lancer("libre");
+  const lireNom = () => { profil.nom = $("nom").value.trim().slice(0, 14) || "Pilote"; stock.ecrire("profil", profil); }; $("nom").value = profil.nom; $("nom").onchange = lireNom;
+  $("creer").onclick = () => { son.demarrer(); lireNom(); boutonsAmis(true); enCours = false; reseau.creer(); };
+  $("rejoindre").onclick = () => { const c = $("code").value.trim().toUpperCase(); if (!/^[A-Z0-9]{5}$/.test(c)) { $("amis").querySelector("p").textContent = "Le code contient 5 lettres ou chiffres."; return; } son.demarrer(); lireNom(); boutonsAmis(true); enCours = false; reseau.rejoindre(c, profil); };
+  $("copier").onclick = async () => { try { await navigator.clipboard.writeText($("lien").value); } catch { $("lien").select(); document.execCommand("copy"); } $("copier").textContent = "Lien copié"; setTimeout(() => { $("copier").textContent = "Copier le lien"; }, 1800); };
+  $("quitterSalon").onclick = () => { reseau.fermer(); enCours = false; menu(); };
 
-    // La physique avance par pas fixes : la voiture se conduit pareil
-    // sur un PC lent et sur un PC rapide.
-    const commandes = {};
-    for (const a of ["avancer", "reculer", "gauche", "droite", "frein"]) commandes[a] = Commandes.actif(a);
-    for (reste += dt; reste >= pas; reste -= pas) voiture.avancerDe(pas, commandes);
+  function noterArrivee(id, t) { const p = participants.find(p => p.id === id); if (p && p.fini === null && Number.isFinite(t)) p.fini = t; if (!$("pause").hidden && moi && moi.fini !== null) Interface.resultats(ordre()); }
+  const progression = p => p.type === "distant" ? p.v.avancee : p.suivi.progression(p.v);
+  const ordre = () => [...participants].sort((a, b) => a.fini !== null || b.fini !== null ? (a.fini ?? 1e9) - (b.fini ?? 1e9) : progression(b) - progression(a));
 
-    scene.dessiner(voiture, dt);
-    element("kmh").textContent = Math.round(Math.abs(voiture.vitesse) * 3.6);
+  // ---------- Pause ----------
+  function pause(o) { if (etat === "menu") return; const fini = moi.fini !== null && mode === "course"; enPause = o; $("pause").hidden = !o; $("titrePause").textContent = fini ? (ordre()[0] === moi ? "Victoire !" : "Arrivée") : "Pause"; $("reprendre").textContent = fini ? "Continuer à rouler" : "Reprendre"; $("resultats").hidden = !fini; if (fini) { Interface.resultats(ordre()); message(""); } $("recommencer").textContent = reseau.pair ? "Retour au salon" : "Recommencer"; $("recommencer").hidden = !!reseau.pair && !reseau.hote; if (o) $("reprendre").focus(); else document.activeElement.blur(); }
+  $("reprendre").onclick = () => pause(false); $("boutonPause").onclick = () => pause(true); $("sortir").onclick = () => { reseau.fermer(); enCours = false; menu(); };
+  $("recommencer").onclick = () => { if (reseau.pair) { enCours = false; menu("salon"); for (const g of gens) if (g.id) reseau.envoyer({ t: "salon", gens, toi: g.id, enCours, retour: true }, g.id); salon(true); } else demarrer(config); };
+  for (const k of ["Escape", "KeyP"]) Commandes.quand(k, () => { if (etat !== "menu") pause(!enPause); });
+  Commandes.quand("KeyC", () => { camMode = (camMode + 1) % 4; rendu.coupe = true; }); Commandes.quand("KeyM", () => message(son.basculer() ? "Son activé" : "Son coupé", 1.2));
+  Commandes.quand("KeyR", () => { if (etat === "course" && moi && !enPause) { const s = mode === "libre" ? moi.v.piste.s : moi.suivi.retour(moi.v); moi.v.placer(s, 0); moi.suivi.avant = null; Object.assign(moi.avant, { x: moi.v.x, y: moi.v.y, z: moi.v.z, cap: moi.v.cap }); rendu.coupe = true; } });
 
-    images++;
-    if (maintenant - debut >= 500) {
-      element("ips").textContent = Math.round(images * 1000 / (maintenant - debut));
-      images = 0; debut = maintenant;
+  // ---------- Physique ----------
+  const ARRET = { gaz: 0, frein: 1, direction: 0, main: true, turbo: false };
+  function calculer(dt) {
+    const locales = participants.filter(p => p.type !== "distant"), toutes = participants.map(p => p.v), c = Commandes.lire();
+    if (etat === "compte") { const a = Math.ceil(compte - .2); compte -= dt; const b = Math.ceil(compte - .2); if (b !== a && b >= 0 && b < 4) { $("compte").textContent = b || "Partez"; son.bip(b ? 440 : 880, b ? .15 : .5); } if (compte <= .2) { etat = "course"; setTimeout(() => { $("compte").textContent = ""; }, 700); } }
+    if (etat === "course") chrono += dt;
+    for (const p of locales) {
+      const v = p.v; Object.assign(p.avant, { x: v.x, y: v.y, z: v.z, cap: v.cap }); let k;
+      if (etat !== "course") k = ARRET; else if (p.moi) k = enPause ? { ...ARRET, main: false, frein: .4 } : c; else k = p.pilote.commandes(dt, temps, toutes, progression(p) - progression(moi));
+      if (p.fini !== null && !p.moi) k = { ...k, gaz: Math.min(k.gaz, .45), turbo: false };
+      v.avancerDe(dt, k); if (p.moi) p.gaz = k.gaz;
+      if (mode === "course") { p.suivi.mettreAJour(v, chrono, tours); if (p.suivi.fini !== null && p.fini === null) { p.fini = p.suivi.fini; if (!$("pause").hidden && moi.fini !== null) Interface.resultats(ordre()); if (reseau.pair && (p.moi || reseau.hote)) reseau.hote ? reseau.diffuser({ t: "fini", id: p.id, temps: p.fini }) : reseau.envoyer({ t: "fini", temps: p.fini }); if (p.moi) { tFini = 2.2; message(ordre()[0] === p ? "Victoire !" : `Arrivée : ${ordre().indexOf(p) + 1}e place`, 3); } } }
     }
-    requestAnimationFrame(image);
+    for (let i = 0; i < locales.length; i++) { for (let j = i + 1; j < locales.length; j++) Voiture.heurter(locales[i].v, locales[j].v, true); for (const p of participants) if (p.type === "distant") Voiture.heurter(locales[i].v, p.v, false); }
+    if (tFini > 0 && (tFini -= dt) <= 0) pause(true);
   }
-  requestAnimationFrame(image);
 
-  window.JEU = { voiture, scene }; // accessible dans la console (F12) pour les essais
+  // ---------- Caméra ----------
+  const cam = { cap: 0, y: 0, d: 6 }; const A = new THREE.Vector3(), B = new THREE.Vector3();
+  function placerCamera(dt, e = moi && moi.v) {
+    if (!moi) return; const v = moi.v;
+    if (etat === "menu") {
+      rotationMenu += dt < 1 ? dt * .10 : 0; const a = v.cap + .62 + Math.sin(rotationMenu) * .55, r = innerWidth < innerHeight ? 8.6 : 6.3; camera.fov = 38; camera.position.set(v.x + Math.sin(a) * r, v.y + 1.12, v.z + Math.cos(a) * r); A.set(v.x, v.y + .62, v.z);
+      if (innerWidth > innerHeight * 1.2) { B.set(Math.cos(a), 0, -Math.sin(a)); A.addScaledVector(B, -1.35); } else A.y -= 1.2; camera.lookAt(A); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); return;
+    }
+    const vit = Math.abs(v.vitesse), vise = Math.hypot(v.vx, v.vz) > 4 && v.vitesse > 0 ? e.cap + angleCourt(Math.atan2(v.vx, v.vz) - e.cap) * .45 : e.cap;
+    if (dt >= 1) { cam.cap = e.cap; cam.y = e.y; cam.d = 5.6; } cam.cap += angleCourt(vise - cam.cap) * (1 - Math.exp(-dt * 6)); cam.y += (e.y - cam.y) * (1 - Math.exp(-dt * 11));
+    cam.d += (5.35 + Math.min(1, vit / 70) * .9 + (v.turbo ? .75 : 0) - cam.d) * (1 - Math.exp(-dt * 3)); secousse += ((v.turbo ? .010 : 0) + v.choc * .22 + (v.surface !== "asphalte" ? vit * .0011 : vit * .00010) - secousse) * Math.min(1, dt * 12);
+    const hx = Math.sin(temps * 61) * secousse, hy = Math.sin(temps * 53 + 1) * secousse, s = Math.sin(e.cap), c = Math.cos(e.cap); let fov = 56 + Math.min(1, vit / 75) * 13 + (v.turbo ? 8 : 0); if (camera.aspect < 1) fov += 14;
+    if (camMode < 2) { const d = cam.d * (camMode ? 1.45 : 1), h = camMode ? 2.6 : 1.72, S = Math.sin(cam.cap), C = Math.cos(cam.cap); camera.position.set(e.x - S * d + hx, cam.y + h + hy, e.z - C * d); const sol = Terrain.sol(camera.position.x, camera.position.z, v.indice) + .55; if (camera.position.y < sol) camera.position.y = sol; A.set(e.x + S * 3.4 + hx, cam.y + .98 + hy, e.z + C * 3.4); camera.up.set(0, 1, 0); camera.lookAt(A); }
+    else { const f = camMode === 2 ? .62 : 2.25, h = camMode === 2 ? 1.17 : .55, t = v.tangage; camera.position.set(e.x + s * f, e.y + h + Math.sin(t) * f + hy * .4, e.z + c * f); A.set(e.x + s * (f + 10), e.y + h - .25 + Math.sin(t) * (f + 10) + hy, e.z + c * (f + 10)); camera.up.set(-Math.sin(v.roulis) * c, 1, Math.sin(v.roulis) * s); camera.lookAt(A); camera.up.set(0, 1, 0); fov += 6; }
+    camera.fov += (fov - camera.fov) * (dt >= 1 ? 1 : 1 - Math.exp(-dt * 4)); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  }
+
+  // ---------- Boucle ----------
+  let lenteur = 0, reste = 0, avant = performance.now(), envoi = 0, nImages = 0, depuis = avant, hud = 0;
+  function avancer(dt) { // fait vivre le monde pendant dt secondes
+    temps += dt; const gele = enPause && !reseau.pair && moi.fini === null; if (!gele && etat !== "menu") { for (reste += dt; reste >= PAS; reste -= PAS) calculer(PAS); }
+    for (const p of participants) if (p.type === "distant") p.v.avancer(dt);
+    envoi += dt; if (reseau.pair && etat !== "menu" && envoi > 1 / REGLAGES.reseau.envois) { envoi = 0; const t = performance.now() / 1000, l = participants.filter(p => p.type !== "distant").map(p => VoitureDistante.coder(p.id, p.v, p.suivi, t)); if (reseau.hote) { for (const p of participants) if (p.etat) { l.push(p.etat); p.etat = null; } } reseau.envoyerEtats(l); }
+    return gele ? 0 : dt;
+  }
+  function dessiner(dt) {
+    const k = reste / PAS; let eMoi = null;
+    for (const p of participants) {
+      const v = p.v, e = p.type === "distant" || etat === "menu" ? v : { ...v, x: melange(p.avant.x, v.x, k), y: melange(p.avant.y, v.y, k), z: melange(p.avant.z, v.z, k), cap: p.avant.cap + angleCourt(v.cap - p.avant.cap) * k }; if (p.moi) eMoi = e;
+      if (Math.hypot(e.x - p.avant.x, e.z - p.avant.z) > 15) { e.x = v.x; e.y = v.y; e.z = v.z; e.cap = v.cap; }
+      p.vue.poser(e, dt, temps, camera); if (dt > 0 && etat !== "menu" && Math.hypot(v.x - camera.position.x, v.z - camera.position.z) < 130) effets.voiture(p.id, v, dt);
+    }
+    if (dt > 0 || etat === "menu") placerCamera(dt || 1e-3, eMoi); moi.vue.groupe.visible = camMode < 2 || etat === "menu";
+    Vegetation.suivre(camera, temps); effets.mettreAJour(dt, rendu.hauteur); const d = camera.getWorldDirection(B); ciel.suivre(camera.position.x + d.x * 34, moi.v.y, camera.position.z + d.z * 34);
+    son.conduire(moi.v, moi.gaz || 0, etat !== "menu" && !enPause); scene.updateMatrixWorld(); rendu.image(scene, camera, eMoi, moi.vue.groupe.matrixWorld, etat === "menu" ? 0 : dt, temps);
+    if (etat !== "menu" && (hud += dt) > .07) { hud = 0; afficher(); }
+  }
+  function afficher() {
+    Interface.compteur(moi.v, son.rapport); Interface.carte(participants);
+    if (mode === "libre") { $("tours").textContent = "Balade libre"; $("temps").textContent = ""; $("meilleur").textContent = `Route : ${Math.round(moi.v.piste.distance)} m`; return; }
+    const o = ordre(), i = o.indexOf(moi), s = moi.suivi; $("place").innerHTML = `<b>${i + 1}</b><span>/${o.length}</span>`; $("tours").textContent = `Tour ${borner(s.tour, 1, tours)}/${tours}`; $("temps").textContent = Interface.temps(moi.fini ?? chrono); $("meilleur").textContent = s.temps.length ? `Meilleur tour ${Interface.temps(Math.min(...s.temps))}` : "";
+    const g = progression(moi); Interface.classement(o.map(p => { const e = (progression(p) - g) / Math.max(18, Math.abs(moi.v.vitesse)); return { nom: p.nom, moi: p.moi, info: p.moi ? "" : p.fini !== null ? "arrivé" : (e > 0 ? "+" : "−") + Math.abs(e).toFixed(1) + " s" }; }));
+    if (s.manque && moi.fini === null) message("Point de passage manqué : appuie sur R pour y revenir", 1);
+  }
+  function image(t) {
+    if (!manuel) requestAnimationFrame(image); const dt = Math.min(.1, Math.max(0, (t - avant) / 1000)); avant = t; if (manuel) return; dessiner(avancer(dt)); nImages++;
+    if (t - depuis > 1000) { const ips = nImages * 1000 / (t - depuis); $("ips").textContent = `${Math.round(ips)} images/s`; if (!document.hidden && t - depuis < 2500) {
+        rendu.surveiller(ips); lenteur = ips < 27 && rendu.echelle <= .5 ? lenteur + 1 : 0;
+        if (lenteur === 6 && voulue === "auto" && nomQ !== "bas") { stock.ecrire("lent", true); message("Le jeu est lent sur cet ordinateur. Recharge la page : les graphismes passeront au niveau Bas.", 7); }
+      } nImages = 0; depuis = t; }
+  }
+  // Onglet caché pendant une partie entre amis : le jeu continue au ralenti pour ne pas bloquer les autres.
+  setInterval(() => { if (document.hidden && reseau.pair && etat !== "menu") { const t = performance.now(); let d = Math.min(1.5, (t - avant) / 1000); avant = t; while (d > 0) { avancer(Math.min(.1, d)); d -= .1; } } }, 250);
+
+  menu(); await etape("Derniers réglages", 94, () => { rendu.image(scene, camera, moi.v, moi.vue.groupe.matrixWorld, 0, 0); dessiner(1e-3); });
+  $("avance").style.width = "100%"; $("chargement").style.opacity = 0; setTimeout(() => { $("chargement").hidden = true; }, 700);
+  const invite = (params.get("partie") || "").toUpperCase(); if (invite) { volet("amis"); $("code").value = invite; $("amis").querySelector("p").textContent = "Un ami t'invite. Choisis ton nom, puis clique sur Rejoindre."; }
+  avant = performance.now(); requestAnimationFrame(image);
+
+  // Accès depuis la console (F12) et pour les essais automatiques.
+  window.JEU = { get moi() { return moi; }, get participants() { return participants; }, get etat() { return etat; }, get chrono() { return chrono; }, demarrer, solo, balade, menu, avancer, dessiner, rendu, camera, scene, reseau, son, ordre, ia, profil, recadrer() { reste = 0; placerCamera(1); rendu.coupe = true; }, arreter() { manuel = true; }, reprendre() { manuel = false; avant = performance.now(); requestAnimationFrame(image); }, set vue(n) { camMode = n; }, pilote(n = 1) { moi.pilote = new Pilote(moi.v, n, 9); const l = Commandes.lire; Commandes.lire = () => moi.pilote ? moi.pilote.commandes(PAS, temps, participants.map(p => p.v), 0) : l(); } };
 })();

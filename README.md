@@ -1,37 +1,70 @@
-# Jeu de voiture
+# Grand Virage
 
-Jeu de voiture jouable dans le navigateur, en JavaScript et Three.js.
+Jeu de course en monde ouvert, en 3D, jouable dans le navigateur : contre l'ordinateur, entre amis, ou en balade libre.
 
 **[Jouer dans le navigateur](https://wdd-707.github.io/jeu-voiture/)**
 
-## Avancement
+## Le jeu
 
-- [x] Environnement de travail et voiture d'essai
-- [ ] Description du jeu
-- [ ] Développement du jeu
+- Une carte de 1,5 km de côté : désert, forêt, collines et volcan enneigé. On peut quitter la route quand on veut.
+- Un circuit en boucle de 3,5 km, avec départ, tours, chronos et classement.
+- Jusqu'à 4 adversaires contrôlés par l'ordinateur, sur 3 niveaux.
+- Jusqu'à 5 voitures dans une partie entre amis, par un simple lien.
+- 3 voitures originales, 8 couleurs, et un turbo qui se vide et se recharge.
 
-## Jouer sur son ordinateur
+## Commandes
 
-Double-cliquer sur `index.html`. Il n'y a rien à installer.
+| Action | Clavier | Manette |
+|---|---|---|
+| Accélérer, freiner, tourner | Flèches ou ZQSD | Gâchettes et stick gauche |
+| Turbo | Maj ou N | A |
+| Frein à main (dérapage) | Espace | B |
+| Revenir sur la route | R | X |
+| Changer de vue | C | Y |
+| Son | M | |
+| Pause | Échap ou P | Start |
 
-| Action | Clavier |
+Sur téléphone, des boutons apparaissent à l'écran.
+
+## Jouer avec des amis
+
+1. « Course avec des amis », puis « Créer une partie ».
+2. Copier le lien et l'envoyer.
+3. Quand tout le monde est dans le salon, lancer la course. On peut compléter avec des ordinateurs.
+
+Les navigateurs se connectent directement entre eux (WebRTC). Le serveur public gratuit de PeerJS sert seulement à les mettre en relation. La personne qui crée la partie doit garder son onglet ouvert.
+
+## Techniques d'affichage
+
+| Technique | Où |
 |---|---|
-| Accélérer, freiner, tourner | Flèches ou ZQSD |
-| Frein à main | Espace |
-| Recommencer | R |
+| Matières procédurales (asphalte, sable, roche), relief par normales, rugosité | `js/textures.js`, `js/terrain.js` |
+| Route mouillée et reflet plan | `js/terrain.js`, `js/rendu.js` |
+| Brume volumétrique, ciel, soleil bas et ombres douces | `js/atmosphere.js` |
+| Carrosserie courbe, vernis, phares | `js/modele-voiture.js` |
+| Occlusion ambiante, flou de vitesse, halo, tons ACES | `js/rendu.js` |
+| Forêt, herbe, rochers | `js/vegetation.js` |
 
-Sur un écran tactile, des boutons apparaissent.
+Quatre niveaux de qualité. La résolution baisse automatiquement si le jeu ralentit.
 
-## Organisation
+## Autres fichiers
 
 | Fichier | Rôle |
 |---|---|
-| `index.html` | La page du jeu |
-| `css/style.css` | Apparence des textes et des boutons |
-| `js/reglages.js` | Les nombres à ajuster : vitesse, freinage, caméra |
-| `js/commandes.js` | Clavier et boutons tactiles |
-| `js/voiture.js` | Physique de la voiture |
-| `js/scene.js` | Affichage 3D |
-| `js/main.js` | Boucle du jeu |
-| `assets/` | Images, sons et modèles 3D |
-| `lib/` | Three.js 0.188.0 (licence MIT) |
+| `js/reglages.js` | Tous les nombres à ajuster : vitesse, adhérence, turbo, qualité |
+| `js/piste.js` | Tracé du circuit et trajectoire idéale |
+| `js/voiture.js` | Physique et suivi des tours |
+| `js/ia.js` | Adversaires |
+| `js/reseau.js` | Parties entre amis |
+| `js/main.js` | Déroulement du jeu |
+
+## Avancement
+
+- [x] Monde, voitures, physique, turbo
+- [x] Courses contre l'ordinateur
+- [x] Parties entre amis
+- [ ] Une voiture qui apprend à conduire seule
+
+## Licences
+
+Three.js et PeerJS (MIT), police Barlow Condensed (OFL). Les voitures, le décor, les matières et les sons sont créés par le code du jeu.

@@ -1,19 +1,42 @@
 // Tous les nombres à ajuster sont ici. Unités : mètres, secondes, radians.
 const REGLAGES = {
-  voiture: {
-    vitesseMax: 45,        // m/s (45 m/s = 162 km/h)
-    vitesseMaxArriere: 10, // m/s
-    acceleration: 12,      // m/s²
-    freinage: 28,          // m/s²
-    freinAMain: 40,        // m/s²
-    ralentissement: 4,     // m/s², quand on n'appuie sur rien
-    braquageMax: 0.55,     // angle maximal des roues avant
-    braquageVitesse: 5,    // rapidité de réponse du volant
-    empattement: 2.6       // distance entre les roues avant et arrière
+  nom: "Grand Virage",
+  adresse: "https://wdd-707.github.io/jeu-voiture/", // utilisée pour les liens d'invitation
+
+  monde: {
+    demi: 768,          // la carte fait 2 × 768 = 1536 m de côté
+    maille: 4,          // un point de relief tous les 4 m
+    soleil: [-0.62, 0.40, 0.68], // direction du soleil (soleil bas)
+    graine: 7           // changer ce nombre donne un autre relief et d'autres arbres
   },
-  camera: { distance: 8, hauteur: 3.6, souplesse: 5 },
-  affichage: {
-    densiteMax: 1.5,       // baisser à 1 si le jeu est lent
-    pasPhysique: 1 / 60    // durée d'un calcul de physique
-  }
+
+  piste: { demiLargeur: 6.5, controles: 16 },
+
+  conduite: {
+    gravite: 9.81,
+    acceleration: 11.5,     // m/s², à l'arrêt
+    vitesseMax: 64,         // m/s (230 km/h)
+    freinage: 21,
+    marcheArriere: 11,
+    empattement: 2.5,
+    braquageMax: 0.56,
+    adherence: 1.5,         // sur asphalte sec
+    turboAcceleration: 11,
+    turboVitesse: 17,       // m/s ajoutés à la vitesse maximale
+    turboDuree: 3.6,        // secondes de turbo avec une réserve pleine
+    turboRecharge: 13       // secondes pour recharger entièrement
+  },
+
+  course: { maxVoitures: 5, tours: 2 },
+
+  // Chaque niveau de qualité : plus c'est haut, plus la carte graphique travaille.
+  qualite: {
+    bas:    { densite: 0.8, msaa: 0, ombre: 1024, reflet: 0,    herbe: 0,     arbres: 45,  ao: false, flou: 0, halo: 4, details: 0 },
+    moyen:  { densite: 1.0, msaa: 2, ombre: 1536, reflet: 0.33, herbe: 5000,  arbres: 70,  ao: false, flou: 5, halo: 5, details: 1 },
+    eleve:  { densite: 1.25, msaa: 4, ombre: 2048, reflet: 0.5, herbe: 14000, arbres: 110, ao: true,  flou: 8, halo: 6, details: 1 },
+    ultra:  { densite: 2.0, msaa: 4, ombre: 4096, reflet: 0.75, herbe: 30000, arbres: 170, ao: true,  flou: 12, halo: 6, details: 1 }
+  },
+  imagesCible: 40,        // en dessous, la résolution baisse toute seule
+
+  reseau: { envois: 20, retard: 0.12 } // messages par seconde ; retard d'affichage des amis (s)
 };

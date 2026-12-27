@@ -1,44 +1,75 @@
+@font-face { font-family: "Barlow Condensed"; font-weight: 500; src: url(../assets/polices/barlow-condensed-latin-500-normal.woff2); }
+@font-face { font-family: "Barlow Condensed"; font-weight: 600; src: url(../assets/polices/barlow-condensed-latin-600-normal.woff2); }
+@font-face { font-family: "Barlow Condensed"; font-weight: 700; font-style: italic; src: url(../assets/polices/barlow-condensed-latin-700-italic.woff2); }
+
+:root { --craie: #f2ead8; --encre: #14191a; --braise: #c22a12; --ambre: #f0a92c; --pin: #18231fe8; }
 * { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+html, body { height: 100%; overflow: hidden; background: var(--encre); color: var(--craie); font: 500 19px/1.35 "Barlow Condensed", "Arial Narrow", sans-serif; user-select: none; -webkit-user-select: none; }
+canvas#jeu { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; }
+section { position: fixed; inset: 0; }
+h1 { font: italic 700 clamp(52px, 9vw, 118px)/.86 "Barlow Condensed", sans-serif; letter-spacing: -.015em; text-transform: uppercase; }
+h2 { font: italic 700 34px/1 "Barlow Condensed", sans-serif; }
+p { max-width: 42ch; }
+button, input { font: inherit; color: inherit; }
+button { border: 0; background: none; cursor: pointer; text-align: left; }
+:focus-visible { outline: 3px solid var(--ambre); outline-offset: 2px; }
 
-html, body {
-  height: 100%;
-  overflow: hidden;
-  background: #b9d3e0;
-  color: #14242e;
-  font: 16px/1.4 system-ui, "Segoe UI", sans-serif;
-}
+#chargement { display: grid; place-content: center; gap: 22px; background: var(--encre); z-index: 9; transition: opacity .7s; }
+.barre { height: 5px; background: #ffffff1f; } .barre i { display: block; height: 100%; width: 0; background: var(--braise); transition: width .2s; }
 
-#jeu { display: block; width: 100%; height: 100%; touch-action: none; }
+#menu { display: flex; flex-direction: column; justify-content: center; gap: 30px; padding: 24px clamp(20px, 5vw, 76px); overflow-y: auto; background: linear-gradient(90deg, #0d1413cc, #0d141366 34%, transparent 58%); }
+#menu h1 { max-width: 4.2em; text-shadow: 0 2px 30px #0007; }
+#accueil { display: grid; justify-items: start; gap: 2px; }
+#accueil button { padding: 7px 18px 7px 0; font-size: 28px; font-weight: 600; border-left: 0 solid var(--braise); transition: padding .14s, border-width .14s; text-shadow: 0 1px 10px #000a; }
+#accueil button:hover, #accueil button:focus-visible { padding-left: 16px; border-left-width: 7px; }
 
-#vitesse, #images, #aide { position: fixed; pointer-events: none; }
-#vitesse { top: 16px; left: 20px; }
-#vitesse strong { font-size: 44px; line-height: 1; font-variant-numeric: tabular-nums; }
-#images { top: 20px; right: 20px; font-variant-numeric: tabular-nums; }
-#aide { bottom: 18px; left: 0; right: 0; padding: 0 16px; text-align: center; color: #fff; text-shadow: 0 1px 3px #000a; }
+.volet { width: min(100%, 440px); display: grid; gap: 15px; padding: 24px; background: var(--pin); }
+.volet > button, .volet .hote > button { padding: 11px 16px; font-weight: 600; font-size: 21px; background: #ffffff14; width: 100%; }
+.volet button:hover { background: #ffffff2b; }
+.volet .fort, .volet .hote > .fort { background: var(--braise); } .volet .fort:hover { background: #dc3a1f; }
+.volet .hote { display: grid; gap: 15px; }
+.ligne { display: flex !important; align-items: center; justify-content: space-between; gap: 12px; }
+.ligne > button { padding: 9px 14px; background: #ffffff1c; font-weight: 600; white-space: nowrap; }
+.volet .hote.ligne > button { width: auto; font-size: 19px; }
+input { min-width: 0; flex: 1; max-width: 100%; padding: 9px 12px; background: #0006; border: 1px solid #ffffff38; user-select: text; -webkit-user-select: text; } label input { max-width: 230px; }
+#code { text-transform: uppercase; }
+.choix { display: flex; flex-wrap: wrap; gap: 4px; }
+.choix button { min-width: 40px; padding: 7px 12px; text-align: center; background: #ffffff14; font-weight: 600; }
+.choix button[aria-pressed=true] { background: var(--craie); color: var(--encre); }
+#couleurs { display: flex; flex-wrap: wrap; gap: 9px; } #couleurs button { width: 42px; height: 42px; border: 2px solid #ffffff40; } #couleurs button[aria-pressed=true] { outline: 3px solid var(--craie); outline-offset: 2px; }
+#fiche { display: grid; grid-template-columns: auto 1fr; gap: 7px 14px; align-items: center; } #fiche dd { margin: 0; height: 7px; background: #ffffff1f; } #fiche i { display: block; height: 100%; background: var(--ambre); }
+#joueurs { padding: 0; list-style: none; display: grid; gap: 4px; } #joueurs li { display: flex; align-items: center; gap: 10px; padding: 7px 10px; background: #ffffff0f; } #joueurs i { width: 15px; height: 15px; }
+#codeSalon { letter-spacing: .1em; color: var(--ambre); }
+table { border-collapse: collapse; width: 100%; } td { padding: 4px 0; border-bottom: 1px solid #ffffff1c; } td + td { text-align: right; font-weight: 600; }
+#noteQualite { opacity: .8; font-size: 17px; }
 
+#tableau { pointer-events: none; text-shadow: 0 1px 5px #000c; font-variant-numeric: tabular-nums; }
+#tableau > * { position: absolute; }
+#place { top: 14px; left: 28px; font: italic 700 38px/1 "Barlow Condensed", sans-serif; } #place b { font-size: 96px; line-height: .85; }
+#chronos { top: 114px; left: 30px; font-size: 22px; font-weight: 600; } #temps { font-size: 32px; line-height: 1.1; } #meilleur { opacity: .85; font-size: 18px; }
+#classement { top: 20px; right: 28px; margin: 0; padding: 0; list-style: none; min-width: 190px; font-weight: 600; font-size: 20px; } #classement li { display: flex; gap: 10px; padding: 2px 9px; } #classement li.moi { background: var(--craie); color: var(--encre); text-shadow: none; } #classement span { margin-left: auto; opacity: .85; }
+#carte { left: 22px; bottom: 20px; width: 176px; height: 176px; }
+#compteur { right: 32px; bottom: 26px; width: 230px; text-align: right; }
+#kmh { font: italic 700 104px/.8 "Barlow Condensed", sans-serif; } #compteur span { margin-left: 7px; font-weight: 600; } #rapport { position: absolute; left: 0; top: 4px; font: italic 700 40px/1 "Barlow Condensed", sans-serif; color: var(--ambre); }
+#turbo { height: 13px; margin-top: 15px; background: #0009; transform: skewX(-18deg); } #turbo i { display: block; height: 100%; width: 100%; background: #5cc8ff; transform-origin: right; } #turbo.vide i { background: #8d9498; } #turbo.feu i { background: #fff; box-shadow: 0 0 18px #5cc8ff; }
+#compteur small { font-weight: 600; font-size: 16px; }
+#message { top: 24%; left: 0; right: 0; margin: auto; max-width: none; text-align: center; font-weight: 600; font-size: 30px; }
+#compte { inset: 0; margin: auto; height: 1em; max-width: none; text-align: center; font: italic 700 210px/1 "Barlow Condensed", sans-serif; }
+#boutonPause { display: none; }
+#ips { position: fixed; right: 10px; top: 2px; font-size: 14px; opacity: .75; text-shadow: 0 1px 3px #000; pointer-events: none; font-variant-numeric: tabular-nums; }
+#pause { display: grid; place-content: center; background: #0a100f8c; padding: 16px; } #pause .volet { width: min(92vw, 460px); }
+#resultats table { font-size: 21px; font-variant-numeric: tabular-nums; } #resultats tr.moi td { color: var(--ambre); }
+
+#boutons button { width: 70px; height: 70px; margin: 4px; border-radius: 50%; background: #14191acc; text-align: center; font-size: 24px; touch-action: none; } #boutons .petit { font-size: 18px; font-weight: 600; background: #1b5f86dd; } #boutons button.appuye { background: var(--braise); }
 #boutons { display: none; }
-#boutons button {
-  width: 68px; height: 68px; margin: 4px;
-  border: 0; border-radius: 50%;
-  background: #14242ecc; color: #fff; font-size: 24px;
-  touch-action: none; user-select: none; -webkit-user-select: none;
-}
-#boutons button.appuye { background: #d8432b; }
-
-/* Écran tactile : boutons à la place de l'aide clavier. */
 @media (pointer: coarse) {
-  #aide { display: none; }
-  #boutons {
-    display: flex; justify-content: space-between;
-    position: fixed; left: 12px; right: 12px;
-    bottom: max(16px, env(safe-area-inset-bottom));
-    pointer-events: none;
-  }
-  #boutons button { pointer-events: auto; }
+  #boutons { display: flex; justify-content: space-between; position: fixed; left: 10px; right: 10px; bottom: max(12px, env(safe-area-inset-bottom)); pointer-events: none; } #boutons button { pointer-events: auto; }
+  #carte { top: 58px; left: auto; right: 14px; bottom: auto; width: 110px; height: 110px; } #classement { display: none; }
+  #compteur { bottom: 104px; right: 18px; width: 150px; } #kmh { font-size: 62px; } #rapport { font-size: 26px; } #turbo { margin-top: 8px; }
+  #place b { font-size: 60px; } #chronos { top: 78px; }
+  #boutonPause { display: block; pointer-events: auto; top: 14px; right: 14px; width: 44px; height: 40px; text-align: center; background: #14191a99; }
 }
-
-#erreur {
-  position: fixed; inset: 0; margin: auto; width: min(90%, 460px); height: fit-content;
-  padding: 24px; background: #fff; border-radius: 8px;
-}
-#erreur[hidden] { display: none; }
+@media (max-height: 620px) { #menu { justify-content: flex-start; gap: 16px; } #menu h1 { font-size: 54px; max-width: none; } .volet { padding: 16px; gap: 10px; } #accueil button { font-size: 23px; padding-block: 4px; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+@media (pointer: coarse) and (orientation: portrait) { #boutons > div { white-space: nowrap; } #boutons button { width: 60px; height: 60px; margin: 2px; } #boutons .petit { position: absolute; right: 2px; bottom: 74px; } #compteur { bottom: 160px; } }

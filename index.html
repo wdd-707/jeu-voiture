@@ -3,36 +3,117 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Jeu de voiture</title>
-  <link rel="icon" href="data:,">
+  <title>Grand Virage</title>
+  <meta name="description" content="Course de voitures en monde ouvert, seul ou à plusieurs, dans le navigateur.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23b3230f'/><path d='M7 26C7 14 14 8 26 8' stroke='%23f2ead8' stroke-width='6' fill='none'/></svg>">
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
   <canvas id="jeu"></canvas>
 
-  <div id="vitesse"><strong id="kmh">0</strong> km/h</div>
-  <div id="images"><span id="ips">–</span> images/s</div>
-  <p id="aide">Flèches ou ZQSD : conduire · Espace : frein à main · R : recommencer</p>
+  <section id="chargement"><h1>Grand Virage</h1><div class="barre"><i id="avance"></i></div><p id="etape">Préparation</p></section>
 
-  <div id="boutons">
-    <div>
-      <button data-action="gauche" aria-label="Tourner à gauche">◀</button>
-      <button data-action="droite" aria-label="Tourner à droite">▶</button>
+  <section id="menu" hidden>
+    <h1>Grand Virage</h1>
+    <nav id="accueil">
+      <button data-aller="solo">Course contre l'ordinateur</button>
+      <button data-aller="amis">Course avec des amis</button>
+      <button id="balade">Balade libre</button>
+      <button data-aller="garage">Garage</button>
+      <button data-aller="options">Réglages et commandes</button>
+    </nav>
+
+    <div class="volet" id="solo" hidden>
+      <h2>Contre l'ordinateur</h2>
+      <div class="ligne"><span>Adversaires</span><div class="choix" id="nbIA"></div></div>
+      <div class="ligne"><span>Tours</span><div class="choix" id="nbTours"></div></div>
+      <div class="ligne"><span>Niveau</span><div class="choix" id="niveau"></div></div>
+      <button class="fort" id="partir">Prendre le départ</button><button class="retour">Retour</button>
     </div>
-    <div>
-      <button data-action="reculer" aria-label="Freiner ou reculer">▼</button>
-      <button data-action="avancer" aria-label="Accélérer">▲</button>
+
+    <div class="volet" id="amis" hidden>
+      <h2>Avec des amis</h2>
+      <p>Crée la partie, puis envoie le lien. Jusqu'à 5 voitures au total.</p>
+      <label class="ligne"><span>Ton nom</span><input id="nom" maxlength="14" autocomplete="off" spellcheck="false"></label>
+      <button class="fort" id="creer">Créer une partie</button>
+      <div class="ligne"><input id="code" placeholder="Code reçu" maxlength="5" autocomplete="off" spellcheck="false"><button id="rejoindre">Rejoindre</button></div>
+      <button class="retour">Retour</button>
     </div>
+
+    <div class="volet" id="salon" hidden>
+      <h2>Salon <b id="codeSalon"></b></h2>
+      <div class="ligne hote"><input id="lien" readonly><button id="copier">Copier le lien</button></div>
+      <ol id="joueurs"></ol>
+      <div class="hote">
+        <div class="ligne"><span>Ordinateurs</span><div class="choix" id="nbIAamis"></div></div>
+        <div class="ligne"><span>Tours</span><div class="choix" id="nbToursAmis"></div></div>
+        <button class="fort" id="lancer">Lancer la course</button><button id="lancerBalade">Rouler librement ensemble</button>
+      </div>
+      <p id="attente">En attente de la personne qui a créé la partie.</p>
+      <button id="quitterSalon">Quitter le salon</button>
+    </div>
+
+    <div class="volet" id="garage" hidden>
+      <h2 id="nomVoiture"></h2><p id="typeVoiture"></p>
+      <div class="choix" id="modeles"></div>
+      <dl id="fiche"></dl>
+      <div id="couleurs"></div>
+      <button class="retour fort">Garder cette voiture</button>
+    </div>
+
+    <div class="volet" id="options" hidden>
+      <h2>Réglages</h2>
+      <div class="ligne"><span>Graphismes</span><div class="choix" id="qualite"></div></div>
+      <p id="noteQualite"></p>
+      <table>
+        <tr><td>Conduire</td><td>Flèches ou ZQSD</td></tr><tr><td>Turbo</td><td>Maj ou N</td></tr><tr><td>Frein à main</td><td>Espace</td></tr>
+        <tr><td>Revenir sur la route</td><td>R</td></tr><tr><td>Changer de vue</td><td>C</td></tr><tr><td>Son</td><td>M</td></tr><tr><td>Pause</td><td>Échap ou P</td></tr>
+      </table>
+      <p>Une manette branchée fonctionne aussi.</p>
+      <button class="retour">Retour</button>
+    </div>
+  </section>
+
+  <section id="tableau" hidden>
+    <div id="place"><b>1</b><span>/1</span></div>
+    <div id="chronos"><p id="tours"></p><p id="temps"></p><p id="meilleur"></p></div>
+    <ol id="classement"></ol>
+    <canvas id="carte" width="360" height="360"></canvas>
+    <div id="compteur"><b id="kmh">0</b><span>km/h</span><em id="rapport">1</em><div id="turbo"><i></i></div><small>Turbo</small></div>
+    <p id="message"></p>
+    <p id="compte"></p>
+    <button id="boutonPause" aria-label="Pause">Ⅱ</button>
+  </section>
+  <p id="ips"></p>
+
+  <section id="pause" hidden><div class="volet"><h2 id="titrePause">Pause</h2><div id="resultats"></div>
+    <button class="fort" id="reprendre">Reprendre</button><button id="recommencer">Recommencer</button><button id="sortir">Revenir au menu</button></div></section>
+
+  <div id="boutons" hidden>
+    <div><button data-action="gauche" aria-label="Tourner à gauche">◀</button><button data-action="droite" aria-label="Tourner à droite">▶</button></div>
+    <div><button data-action="turbo" class="petit">Turbo</button><button data-action="reculer" aria-label="Freiner ou reculer">▼</button><button data-action="avancer" aria-label="Accélérer">▲</button></div>
   </div>
-
-  <p id="erreur" hidden></p>
 
   <!-- L'ordre compte : chaque fichier utilise ceux qui le précèdent. -->
   <script src="lib/three.min.js"></script>
+  <script src="lib/peerjs.min.js"></script>
   <script src="js/reglages.js"></script>
+  <script src="js/bruit.js"></script>
   <script src="js/commandes.js"></script>
+  <script src="js/textures.js"></script>
+  <script src="js/atmosphere.js"></script>
+  <script src="js/piste.js"></script>
+  <script src="js/terrain.js"></script>
+  <script src="js/vegetation.js"></script>
+  <script src="js/decor.js"></script>
+  <script src="js/modele-voiture.js"></script>
   <script src="js/voiture.js"></script>
-  <script src="js/scene.js"></script>
+  <script src="js/ia.js"></script>
+  <script src="js/effets.js"></script>
+  <script src="js/rendu.js"></script>
+  <script src="js/son.js"></script>
+  <script src="js/reseau.js"></script>
+  <script src="js/interface.js"></script>
   <script src="js/main.js"></script>
 </body>
 </html>
