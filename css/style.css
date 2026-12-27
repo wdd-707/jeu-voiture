@@ -1,0 +1,44 @@
+* { box-sizing: border-box; margin: 0; }
+
+html, body {
+  height: 100%;
+  overflow: hidden;
+  background: #b9d3e0;
+  color: #14242e;
+  font: 16px/1.4 system-ui, "Segoe UI", sans-serif;
+}
+
+#jeu { display: block; width: 100%; height: 100%; touch-action: none; }
+
+#vitesse, #images, #aide { position: fixed; pointer-events: none; }
+#vitesse { top: 16px; left: 20px; }
+#vitesse strong { font-size: 44px; line-height: 1; font-variant-numeric: tabular-nums; }
+#images { top: 20px; right: 20px; font-variant-numeric: tabular-nums; }
+#aide { bottom: 18px; left: 0; right: 0; padding: 0 16px; text-align: center; color: #fff; text-shadow: 0 1px 3px #000a; }
+
+#boutons { display: none; }
+#boutons button {
+  width: 68px; height: 68px; margin: 4px;
+  border: 0; border-radius: 50%;
+  background: #14242ecc; color: #fff; font-size: 24px;
+  touch-action: none; user-select: none; -webkit-user-select: none;
+}
+#boutons button.appuye { background: #d8432b; }
+
+/* Écran tactile : boutons à la place de l'aide clavier. */
+@media (pointer: coarse) {
+  #aide { display: none; }
+  #boutons {
+    display: flex; justify-content: space-between;
+    position: fixed; left: 12px; right: 12px;
+    bottom: max(16px, env(safe-area-inset-bottom));
+    pointer-events: none;
+  }
+  #boutons button { pointer-events: auto; }
+}
+
+#erreur {
+  position: fixed; inset: 0; margin: auto; width: min(90%, 460px); height: fit-content;
+  padding: 24px; background: #fff; border-radius: 8px;
+}
+#erreur[hidden] { display: none; }

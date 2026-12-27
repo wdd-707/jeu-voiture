@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Jeu de voiture</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <canvas id="jeu"></canvas>
+
+  <div id="vitesse"><strong id="kmh">0</strong> km/h</div>
+  <div id="images"><span id="ips">–</span> images/s</div>
+  <p id="aide">Flèches ou ZQSD : conduire · Espace : frein à main · R : recommencer</p>
+
+  <div id="boutons">
+    <div>
+      <button data-action="gauche" aria-label="Tourner à gauche">◀</button>
+      <button data-action="droite" aria-label="Tourner à droite">▶</button>
+    </div>
+    <div>
+      <button data-action="reculer" aria-label="Freiner ou reculer">▼</button>
+      <button data-action="avancer" aria-label="Accélérer">▲</button>
+    </div>
+  </div>
+
+  <p id="erreur" hidden></p>
+
+  <!-- L'ordre compte : chaque fichier utilise ceux qui le précèdent. -->
+  <script src="lib/three.min.js"></script>
+  <script src="js/reglages.js"></script>
+  <script src="js/commandes.js"></script>
+  <script src="js/voiture.js"></script>
+  <script src="js/scene.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
