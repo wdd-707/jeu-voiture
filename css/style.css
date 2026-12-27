@@ -5,7 +5,7 @@
 :root { --craie: #f2ead8; --encre: #14191a; --braise: #c22a12; --ambre: #f0a92c; --pin: #18231fe8; }
 * { box-sizing: border-box; margin: 0; }
 [hidden] { display: none !important; }
-html, body { height: 100%; overflow: hidden; background: var(--encre); color: var(--craie); font: 500 19px/1.35 "Barlow Condensed", "Arial Narrow", sans-serif; user-select: none; -webkit-user-select: none; }
+html, body { overscroll-behavior: none; height: 100%; overflow: hidden; background: var(--encre); color: var(--craie); font: 500 19px/1.35 "Barlow Condensed", "Arial Narrow", sans-serif; user-select: none; -webkit-user-select: none; }
 canvas#jeu { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; }
 section { position: fixed; inset: 0; }
 h1 { font: italic 700 clamp(52px, 9vw, 118px)/.86 "Barlow Condensed", sans-serif; letter-spacing: -.015em; text-transform: uppercase; }

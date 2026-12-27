@@ -22,6 +22,8 @@ Jeu de course en monde ouvert, en 3D, jouable dans le navigateur : contre l'ordi
 | Frein à main (dérapage) | Espace | B |
 | Revenir sur la route | R | X |
 | Changer de vue | C | Y |
+| Tourner la caméra | Glisser à deux doigts sur le pavé tactile, ou cliquer-glisser | Stick droit |
+| Voir l'avant de la voiture | V (maintenue) | |
 | Son | M | |
 | Pause | Échap ou P | Start |
 
