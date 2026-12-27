@@ -16,7 +16,7 @@
   try { rendu = new Rendu($("jeu"), q); } catch (e) { console.error(e); $("etape").textContent = "La 3D n'a pas pu démarrer. Active l'accélération matérielle dans les réglages du navigateur, puis recharge la page."; return; }
   try { await Promise.race([Promise.all(["500", "600", "italic 700"].map(p => document.fonts.load(p + " 20px 'Barlow Condensed'"))), new Promise(r => setTimeout(r, 1500))]); } catch {}
 
-  const tex = await etape("Fabrication des matières", 8, () => Textures.fabriquer(rendu.r, nomQ === "bas" ? 512 : 1024));
+  const tex = await etape("Fabrication des matières", 8, () => Textures.fabriquer(rendu.r, nomQ === "bas" ? 512 : 1024, { bas: 2, moyen: 4 }[nomQ] || 8));
   await etape("Relief et tracé de la route", 22, () => Terrain.construire());
   const plantes = await etape("Plantation de la forêt", 38, () => Vegetation.placer());
   const ciel = await etape("Ciel et nuages", 50, () => Atmosphere.creer(rendu.r, scene));
@@ -51,6 +51,7 @@
   const nIA = choix("nbIA", [0, 1, 2, 3, 4].map(n => [n, n]), stock.lire("ia", 4), v => stock.ecrire("ia", v)), nTours = choix("nbTours", [1, 2, 3, 5].map(n => [n, n]), REGLAGES.course.tours), niveau = choix("niveau", [[.84, "Facile"], [.93, "Moyen"], [1.01, "Difficile"]], stock.lire("niveau", .93), v => stock.ecrire("niveau", v));
   const nIAamis = choix("nbIAamis", [0, 1, 2, 3].map(n => [n, n]), 0, () => majSalon()), nToursAmis = choix("nbToursAmis", [1, 2, 3, 5].map(n => [n, n]), 2);
   choix("qualite", [["auto", "Auto"], ["bas", "Bas"], ["moyen", "Moyen"], ["eleve", "Élevé"], ["ultra", "Ultra"]], voulue, v => { stock.ecrire("qualite", v); stock.ecrire("lent", false); if (!reseau.pair) location.href = location.pathname + (location.protocol === "file:" ? "" : location.search.replace(/[?&]qualite=\w+/, "")); });
+  rendu.flou = stock.lire("flou", true); choix("flou", [[true, "Oui"], [false, "Non"]], rendu.flou, v => { rendu.flou = v; stock.ecrire("flou", v); });
   $("noteQualite").textContent = `Niveau utilisé : ${{ bas: "bas", moyen: "moyen", eleve: "élevé", ultra: "ultra" }[nomQ]}. Changer recharge la page. La résolution s'adapte toute seule pour rester fluide.`;
   const prises = () => reseau.pair ? gens.map(g => g.couleur) : [profil.couleur];
   const ia = (n, base = 10) => Array.from({ length: n }, (_, i) => ({ id: base + i, nom: NOMS_IA[i], modele: (profil.modele + i + 1) % 3, couleur: [1, 7, 5, 4, 6, 3, 2, 0].filter(c => !prises().includes(c))[i], type: "ia", niveau: niveau.valeur * (1 - i * .012) }));
@@ -177,8 +178,8 @@
   }
   function image(t) {
     if (!manuel) requestAnimationFrame(image); const dt = Math.min(.1, Math.max(0, (t - avant) / 1000)); avant = t; if (manuel) return; dessiner(avancer(dt)); nImages++;
-    if (t - depuis > 1000) { const ips = nImages * 1000 / (t - depuis); $("ips").textContent = `${Math.round(ips)} images/s`; if (!document.hidden && t - depuis < 2500) {
-        rendu.surveiller(ips); lenteur = ips < 27 && rendu.echelle <= .5 ? lenteur + 1 : 0;
+    if (t - depuis > 1000) { const ips = nImages * 1000 / (t - depuis); $("ips").textContent = `${Math.round(ips)} images/s · netteté ${Math.round(rendu.echelle * 100)} %`; if (!document.hidden && t - depuis < 2500) {
+        rendu.surveiller(ips); lenteur = ips < 27 && rendu.echelle <= REGLAGES.resolutionMini + .01 ? lenteur + 1 : 0;
         if (lenteur === 6 && voulue === "auto" && nomQ !== "bas") { stock.ecrire("lent", true); message("Le jeu est lent sur cet ordinateur. Recharge la page : les graphismes passeront au niveau Bas.", 7); }
       } nImages = 0; depuis = t; }
   }

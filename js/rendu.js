@@ -5,7 +5,7 @@ class Rendu {
     this.q = q; this.echelle = 1; this.plafond = 1;
     const r = this.r = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance", stencil: false, depth: false });
     r.toneMapping = THREE.NoToneMapping; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.info.autoReset = false;
-    r.setPixelRatio(Math.min(devicePixelRatio || 1, q.densite >= 1 ? q.densite : 1) * (q.densite < 1 ? q.densite : 1));
+    r.setPixelRatio(Math.min(devicePixelRatio || 1, q.densite)); this.echelle = .8; this.flou = true;
     this.reflet = { actif: q.reflet > 0, uniformes: { imageReflet: { value: null }, matReflet: { value: new THREE.Matrix4() }, centreReflet: { value: new THREE.Vector3() } } };
     this.camReflet = new THREE.PerspectiveCamera(); this.camReflet.layers.set(1);
     this.avant = new THREE.Matrix4(); this.VP = new THREE.Matrix4(); this.exposition = 0.80;
@@ -33,8 +33,8 @@ class Rendu {
         float ry = R * P[1][1] / -p.z * 0.5; ry = min(ry, 0.16);
         for (int i = 0; i < 11; i++) { float k = (float(i) + 0.6) / 11.0, an = br + float(i) * 2.4; vec2 u = vUv + vec2(cos(an) * taille.y / taille.x, sin(an)) * ry * k; vec3 q = pos(u) - p; float l = dot(q, q); o += max(dot(q, n) - 0.02 - 0.004 * -p.z, 0.0) / (l + 0.06) * max(0.0, 1.0 - l / (R * R * 2.0)); }
         gl_FragColor = vec4(vec3(clamp(1.0 - o * 0.32, 0.0, 1.0)), 1.0); }`);
-    this.mFinal = M({ scene: null, halo: null, prof: null, ao: null, px: v2(), invVP: new THREE.Matrix4(), avant: new THREE.Matrix4(), auto: new THREE.Matrix4(), force: 0, expo: 0.8, temps: 0, vit: 0, loin: 1 }, `
-      uniform sampler2D scene, halo, prof, ao; uniform mat4 invVP, avant, auto; uniform float force, expo, temps, vit; uniform vec2 px;
+    this.mFinal = M({ scene: null, halo: null, prof: null, ao: null, px: v2(), invVP: new THREE.Matrix4(), avant: new THREE.Matrix4(), auto: new THREE.Matrix4(), rect: new THREE.Vector4(), force: 0, expo: 0.8, temps: 0, vit: 0, loin: 1 }, `
+      uniform sampler2D scene, halo, prof, ao; uniform mat4 invVP, avant, auto; uniform vec4 rect; uniform float force, expo, temps, vit; uniform vec2 px;
       vec3 aces(vec3 c){ // courbe de film ACES : garde des détails dans les zones très claires et très sombres
         const mat3 A = mat3(0.59719, 0.07600, 0.02840, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777), B = mat3(1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602);
         c = A * c; c = (c * (c + 0.0245786) - 0.000090537) / (c * (0.983729 * c + 0.4329510) + 0.238081); return clamp(B * c, 0.0, 1.0); }
@@ -43,9 +43,9 @@ class Rendu {
       void main(){
         vec3 c;
         #if FLOU > 0
-          float d = texture2D(prof, vUv).r; vec3 p = monde(vUv, d); float moi = dansAuto(p); vec4 a = avant * vec4(p, 1.0); vec2 v = (vUv - (a.xy / a.w * 0.5 + 0.5)) * force; float l = length(v); v *= min(1.0, 0.055 / max(l, 1e-5));
-          c = texture2D(scene, vUv).rgb; if (moi < 0.5 && l > 0.0008) { float s = 1.0, g = fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(0.0671, 0.00584)))) - 0.5;
-            for (int i = 0; i < FLOU; i++) { vec2 u = vUv + v * ((float(i) + 0.5 + g) / float(FLOU) - 0.5); float w = 1.0 - dansAuto(monde(u, texture2D(prof, u).r)); c += min(texture2D(scene, u).rgb, 30.0) * w; s += w; } c /= s; }
+          float d = texture2D(prof, vUv).r; vec3 p = monde(vUv, d); float moi = dansAuto(p); bool pres = vUv.x > rect.x - 0.06 && vUv.x < rect.z + 0.06 && vUv.y > rect.y - 0.06 && vUv.y < rect.w + 0.06; vec4 a = avant * vec4(p, 1.0); vec2 v = (vUv - (a.xy / a.w * 0.5 + 0.5)) * force; float l = length(v); v *= min(1.0, 0.055 / max(l, 1e-5));
+          c = texture2D(scene, vUv).rgb; if (moi < 0.5 && l > 0.0008) { float s = 1.0, g = fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(0.0671, 0.00584)))) - 0.5; g *= 0.6;
+            for (int i = 0; i < FLOU; i++) { vec2 u = vUv + v * ((float(i) + 0.5 + g) / float(FLOU) - 0.5); float w = pres ? 1.0 - dansAuto(monde(u, texture2D(prof, u).r)) : 1.0; c += min(texture2D(scene, u).rgb, 30.0) * w; s += w; } c /= s; }
         #else
           c = texture2D(scene, vUv).rgb;
         #endif
@@ -57,15 +57,31 @@ class Rendu {
         c = aces(c * expo * 1.55);
         c = mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, 1.10); // un peu plus de couleur
         c = mix(c * 12.92, 1.055 * pow(max(c, 1e-5), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
-        c += (fract(sin(dot(gl_FragCoord.xy + temps * 61.0, vec2(12.9898, 78.233))) * 43758.5) - 0.5) * 0.014;
-        gl_FragColor = vec4(c, 1.0); }`, { FLOU: this.q.flou, ...(this.q.ao && { AO: 1 }) });
+        c += (fract(sin(dot(gl_FragCoord.xy + temps * 61.0, vec2(12.9898, 78.233))) * 43758.5) - 0.5) * 0.004;
+        gl_FragColor = vec4(c, dot(c, vec3(0.299, 0.587, 0.114))); }`, { FLOU: this.q.flou, ...(this.q.ao && { AO: 1 }) });
+    // Dernière étape : lisser les bords en escalier (FXAA), agrandir à la taille de l'écran, puis redonner du piqué.
+    this.mNet = M({ t: null, px: v2(), pique: 0.5 }, `uniform sampler2D t; uniform vec2 px; uniform float pique;
+      vec4 T(vec2 u){ return texture2D(t, u); }
+      void main(){
+        vec4 m = T(vUv), a = T(vUv + vec2(-1, -1) * px), b = T(vUv + vec2(1, -1) * px), c = T(vUv + vec2(-1, 1) * px), d = T(vUv + vec2(1, 1) * px);
+        float mi = min(m.a, min(min(a.a, b.a), min(c.a, d.a))), ma = max(m.a, max(max(a.a, b.a), max(c.a, d.a))); vec3 col = m.rgb;
+        if (ma - mi > max(0.035, ma * 0.11)) {
+          vec2 dir = vec2(-((a.a + b.a) - (c.a + d.a)), (a.a + c.a) - (b.a + d.a)); float re = max((a.a + b.a + c.a + d.a) * 0.03125, 0.0078);
+          dir = clamp(dir / (min(abs(dir.x), abs(dir.y)) + re), -8.0, 8.0) * px;
+          vec4 A = 0.5 * (T(vUv - dir / 6.0) + T(vUv + dir / 6.0)), B = A * 0.5 + 0.25 * (T(vUv - dir * 0.5) + T(vUv + dir * 0.5)); col = B.a < mi || B.a > ma ? A.rgb : B.rgb;
+        }
+        vec3 n = T(vUv + vec2(0, -1) * px).rgb, s = T(vUv + vec2(0, 1) * px).rgb, e = T(vUv + vec2(1, 0) * px).rgb, o = T(vUv + vec2(-1, 0) * px).rgb;
+        vec3 bas = min(col, min(min(n, s), min(e, o))), haut = max(col, max(max(n, s), max(e, o)));
+        vec3 f = sqrt(clamp(min(bas, 1.0 - haut) / max(haut, 1e-3), 0.0, 1.0)) * -mix(0.08, 0.17, pique);
+        gl_FragColor = vec4(clamp((col + (n + s + e + o) * f) / (1.0 + 4.0 * f), 0.0, 1.0), 1.0); }`);
   }
 
   redimensionner() {
     this.r.setSize(innerWidth, innerHeight, false); const t = this.r.getDrawingBufferSize(new THREE.Vector2()), w = Math.max(64, Math.round(t.x * this.echelle)), h = Math.max(64, Math.round(t.y * this.echelle));
-    for (const c of [this.cible, this.cAO, this.cReflet, ...(this.halo || [])]) c && c.dispose();
+    for (const c of [this.cible, this.cNet, this.cAO, this.cReflet, ...(this.halo || [])]) c && c.dispose();
     const HF = { type: THREE.HalfFloatType, depthBuffer: false };
     this.cible = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: this.q.msaa, depthTexture: new THREE.DepthTexture(w, h, THREE.UnsignedIntType) });
+    this.cNet = new THREE.WebGLRenderTarget(w, h, { depthBuffer: false });
     this.halo = []; for (let i = 0, a = w >> 1, b = h >> 1; i < this.q.halo && Math.min(a, b) > 6; i++, a >>= 1, b >>= 1) this.halo.push(new THREE.WebGLRenderTarget(a, b, HF));
     if (this.q.ao) this.cAO = new THREE.WebGLRenderTarget(w >> 1, h >> 1, { depthBuffer: false });
     if (this.q.reflet) { this.cReflet = new THREE.WebGLRenderTarget(Math.round(w * this.q.reflet), Math.round(h * this.q.reflet), { type: THREE.HalfFloatType }); this.reflet.uniformes.imageReflet.value = this.cReflet.texture; }
@@ -83,7 +99,7 @@ class Rendu {
     // On coupe ce qui est sous la route.
     const pl = new THREE.Plane().setFromNormalAndCoplanarPoint(n, o).applyMatrix4(c.matrixWorldInverse), cp = new THREE.Vector4(pl.normal.x, pl.normal.y, pl.normal.z, pl.constant), m = c.projectionMatrix.elements;
     const q = new THREE.Vector4((Math.sign(cp.x) + m[8]) / m[0], (Math.sign(cp.y) + m[9]) / m[5], -1, (1 + m[10]) / m[14]); cp.multiplyScalar(2 / cp.dot(q)); m[2] = cp.x; m[6] = cp.y; m[10] = cp.z + 1; m[14] = cp.w; c.projectionMatrixInverse.copy(c.projectionMatrix).invert();
-    this.reflet.uniformes.centreReflet.value.copy(o); this.r.shadowMap.autoUpdate = false; this.r.setRenderTarget(this.cReflet); this.r.clear(); this.r.render(scene, c); this.r.shadowMap.autoUpdate = true;
+    this.reflet.uniformes.centreReflet.value.copy(o); this.r.shadowMap.autoUpdate = false; Vegetation.pourReflet(true); this.r.setRenderTarget(this.cReflet); this.r.clear(); this.r.render(scene, c); Vegetation.pourReflet(false); this.r.shadowMap.autoUpdate = true;
   }
 
   image(scene, camera, v, matAuto, dt, temps) {
@@ -95,13 +111,17 @@ class Rendu {
     if (this.q.ao) { const u = this.mAO.uniforms; u.prof.value = this.cible.depthTexture; u.P.value.copy(camera.projectionMatrix); u.invP.value.copy(camera.projectionMatrixInverse); u.taille.value.set(this.largeur, this.hauteur); D(this.cAO, this.mAO); }
     this.VP.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); const u = this.mFinal.uniforms;
     u.scene.value = this.cible.texture; u.halo.value = this.halo[0].texture; u.prof.value = this.cible.depthTexture; u.ao.value = this.cAO && this.cAO.texture; u.px.value.set(1 / this.largeur, 1 / this.hauteur);
-    u.invVP.value.copy(this.VP).invert(); u.avant.value.copy(this.coupe ? this.VP : this.avant); this.coupe = false; if (matAuto) u.auto.value.copy(matAuto).invert();
-    u.force.value = dt > 0 ? 0.55 * Math.min(1.6, (1 / 60) / dt) : 0; u.expo.value = this.exposition; u.temps.value = temps % 10; D(null, this.mFinal); this.avant.copy(this.VP);
+    u.invVP.value.copy(this.VP).invert(); u.avant.value.copy(this.coupe ? this.VP : this.avant); this.coupe = false; if (matAuto) { u.auto.value.copy(matAuto).invert(); // rectangle de l'écran occupé par la voiture du joueur
+      const p = new THREE.Vector3(), q = u.rect.value.set(9, 9, -9, -9); for (let i = 0; i < 8; i++) { p.set(i & 1 ? 1.12 : -1.12, i & 2 ? 1.5 : 0, i & 4 ? 2.6 : -2.6).applyMatrix4(matAuto).applyMatrix4(this.VP); q.x = Math.min(q.x, p.x * .5 + .5); q.y = Math.min(q.y, p.y * .5 + .5); q.z = Math.max(q.z, p.x * .5 + .5); q.w = Math.max(q.w, p.y * .5 + .5); } }
+    u.force.value = dt > 0 && this.flou ? 0.42 * Math.min(1.6, (1 / 60) / dt) : 0; u.expo.value = this.exposition; u.temps.value = temps % 10; D(this.cNet, this.mFinal); this.avant.copy(this.VP);
+    const n = this.mNet.uniforms; n.t.value = this.cNet.texture; n.px.value.set(1 / this.largeur, 1 / this.hauteur); n.pique.value = this.echelle < .95 ? .45 : .2; D(null, this.mNet);
   }
 
-  // Si le jeu ralentit, on baisse la résolution ; s'il est à l'aise, on la remonte.
+  // La résolution suit la puissance disponible, par petits pas, et reste toujours lisible.
   surveiller(ips) {
-    let e = this.echelle; if (ips < REGLAGES.imagesCible) { this.plafond = Math.max(.5, e - .02); e -= ips < REGLAGES.imagesCible * .7 ? .2 : .1; } else if (ips > 57 && e < this.plafond - .09) e += .1;
-    e = borner(Math.round(e * 20) / 20, .5, 1); if (e !== this.echelle) { this.echelle = e; this.redimensionner(); }
+    const { mini, confort } = REGLAGES.images, bas = REGLAGES.resolutionMini; let e = this.echelle; this.repos = Math.max(0, (this.repos || 0) - 1);
+    if (ips < mini) { this.plafond = e - .05; this.repos = 25; e -= ips < mini * .75 ? .12 : .06; } // trop lent : on descend, et on n'y revient pas avant 25 s
+    else if (ips > confort && (this.repos === 0 || e + .05 <= this.plafond)) e += .05;
+    e = borner(e, bas, 1); if (Math.abs(e - this.echelle) > .01) { this.echelle = e; this.redimensionner(); }
   }
 }

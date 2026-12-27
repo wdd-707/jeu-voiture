@@ -45,7 +45,7 @@ Les navigateurs se connectent directement entre eux (WebRTC). Le serveur public 
 | Occlusion ambiante, flou de vitesse, halo, tons ACES | `js/rendu.js` |
 | Forêt, herbe, rochers | `js/vegetation.js` |
 
-Quatre niveaux de qualité. La résolution baisse automatiquement si le jeu ralentit.
+Quatre niveaux de qualité. La résolution s'adapte à la puissance de l'ordinateur ; le pourcentage de netteté est affiché en haut à droite.
 
 ## Autres fichiers
 

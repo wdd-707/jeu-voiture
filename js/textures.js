@@ -78,8 +78,8 @@ const Textures = (() => {
       c = mix(vec3(0.030, 0.022, 0.016), vec3(0.135, 0.098, 0.068), h * 0.8 + a * 0.2);` }
   };
 
-  function fabriquer(rendu, taille) {
-    const anis = Math.min(8, rendu.capabilities.getMaxAnisotropy()), resultat = {};
+  function fabriquer(rendu, taille, finesse = 8) {
+    const anis = Math.min(finesse, rendu.capabilities.getMaxAnisotropy()), resultat = {};
     const options = { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: anis, depthBuffer: false };
     const sommets = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
     for (const [nom, r] of Object.entries(RECETTES)) {
@@ -94,6 +94,10 @@ const Textures = (() => {
             gl_FragColor = vec4(normalize(vec3(g, 1.0)).xy * 0.5 + 0.5, clamp(${r.rugosite}, 0.0, 1.0), ao); }` }));
       resultat[nom] = { c: A.texture, n: B.texture };
     }
+    // Grandes taches douces, calculées une fois : elles servent au sol et à l'eau sur la route.
+    const T = new THREE.WebGLRenderTarget(512, 512, { ...options, anisotropy: 1 });
+    Outils.dessiner(rendu, T, new THREE.ShaderMaterial({ vertexShader: sommets, blending: THREE.NoBlending, fragmentShader: `${BRUIT} void main(){ vec2 u = vUv; gl_FragColor = vec4(fbm(u, 8.0, 6), fbm(u + 0.37, 8.0, 6), fbm(u + 0.71, 24.0, 5), 1.0); }` }));
+    resultat.taches = T.texture;
     return resultat;
   }
   return { fabriquer };

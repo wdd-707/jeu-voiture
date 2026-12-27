@@ -99,7 +99,7 @@ const ModeleVoiture = (() => {
           float av = step(1.55, Z), ar = step(Z, -1.72);
           float dCal = boite(vec2(X, Yy), vec2(0.0, 0.265), vec2(0.40 + (Yy - 0.265) * 0.6, 0.060), 0.03), dPr = boite(vec2(X + (Yy - 0.32) * 0.35, Yy), vec2(0.625, 0.300), vec2(0.115, 0.085), 0.035);
           float grille = plein(min(dCal, dPr)) * av, contourG = trait(min(dCal, dPr), 0.006) * av;
-          vec2 nid = vec2(X * 46.0, Yy * 53.0); nid.x += 0.5 * mod(floor(nid.y), 2.0); float maille = smoothstep(0.30, 0.42, max(abs(fract(nid.x) - 0.5), abs(fract(nid.y) - 0.5)));
+          vec2 nid = vec2(X * 46.0, Yy * 53.0); nid.x += 0.5 * mod(floor(nid.y), 2.0); float netN = 1.0 - smoothstep(0.25, 0.7, max(fwidth(nid.x), fwidth(nid.y))); float maille = mix(0.45, 1.0, netN) * smoothstep(0.30, 0.42, max(abs(fract(nid.x) - 0.5), abs(fract(nid.y) - 0.5)));
           float dPh = boite(vec2(X * 0.96 + (Z - 1.75) * 0.36, Z * 0.86 + (X - 0.66) * 0.55), vec2(0.655, 1.535), vec2(0.125, 0.115), 0.075);
           float phare = plein(dPh) * step(1.45, Z) * step(3.6, S) * step(S, 6.9), cPh = plein(dPh - 0.010) * (1.0 - phare) * step(1.45, Z) * step(3.6, S) * step(S, 6.9);
           vec2 lp = vec2(X * 0.96 + (Z - 1.75) * 0.36, Z * 0.86 + (X - 0.66) * 0.55) - vec2(0.655, 1.535);
@@ -112,7 +112,8 @@ const ModeleVoiture = (() => {
           float jupe = plein(S - 1.12) * step(-1.7, Z) * step(Z, 1.62) + step(1.55, Z) * plein(Yy - 0.195);
           float noir = clamp(jupe + bouclier + grille + bandeau * 0.98 + creuxPl + phare, 0.0, 1.0);
           // Fines paillettes métalliques dans la peinture
-          float pail = grain(floor(vF.xz * 900.0) + floor(Yy * 900.0)); vec3 peinture = diffuseColor.rgb * (0.90 + 0.24 * pail * metalness);
+          float pail = grain(floor(vF.xz * 900.0) + floor(Yy * 900.0)); float net = 1.0 - smoothstep(0.35, 1.1, max(fwidth(vF.x), max(fwidth(Yy), fwidth(Z))) * 900.0); // les paillettes disparaissent avant de scintiller
+          vec3 peinture = diffuseColor.rgb * (1.0 + 0.24 * (pail - 0.5) * metalness * net);
           float ao = smoothstep(0.10, 0.42, Yy); // plus sombre vers le sol
           vec3 col = mix(peinture, vec3(0.012), noir);
           col = mix(col, vec3(0.055) * maille, grille); col = mix(col, vec3(0.05), contourG); col = mix(col, vec3(0.06), ailettes * 0.6);
@@ -138,7 +139,7 @@ const ModeleVoiture = (() => {
   // Couleur constante sur une pièce, pour regrouper plusieurs pièces en un seul maillage.
   function teinter(g, hex) { const c = new THREE.Color(hex), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([c.r, c.g, c.b], i * 3); g.setAttribute("color", new THREE.BufferAttribute(a, 3)); return g.index ? g.toNonIndexed() : g; }
 
-  let pneuG, janteG, etrierG, piecesG = {}, ferG = {};
+  let pneuS, janteS, pneuG, janteG, etrierG, piecesG = {}, ferG = {};
   function roues() {
     const l = 0.135, R = RAYON, prof = [[.232, -l * .92], [.262, -l * 1.0], [.300, -l * 1.02], [R - .012, -l * .90], [R, -l * .72]];
     for (const r of [-.45, -.15, .15, .45]) prof.push([R, l * (r - .1)], [R - .009, l * (r - .07)], [R - .009, l * (r + .07)], [R, l * (r + .1)]);
@@ -157,6 +158,10 @@ const ModeleVoiture = (() => {
     for (let k = 0; k < 5; k++) j.push(teinter(new THREE.CylinderGeometry(.0075, .0075, .010, 6).rotateZ(Math.PI / 2).translate(.098, .040, 0).rotateX(k * 1.2566), 0x33363a));
     j.push(teinter(new THREE.CylinderGeometry(.178, .178, .024, 44).rotateZ(Math.PI / 2).translate(.012, 0, 0), 0x55585a), teinter(new THREE.CylinderGeometry(.090, .090, .036, 28).rotateZ(Math.PI / 2).translate(.012, 0, 0), som));
     janteG = THREE.mergeGeometries(j);
+    pneuS = new THREE.LatheGeometry([[.232, -l], [.300, -l], [R, -l * .72], [R, l * .72], [.300, l], [.232, l]].map(p => new THREE.Vector2(...p)), 22).rotateZ(Math.PI / 2);
+    const js = [teinter(new THREE.CylinderGeometry(.215, .215, .02, 22).rotateZ(Math.PI / 2).translate(.03, 0, 0), 0x2a2c2e), teinter(new THREE.TorusGeometry(.228, .012, 4, 22).rotateY(Math.PI / 2).translate(.112, 0, 0), met)];
+    for (let k = 0; k < 10; k++) js.push(teinter(new THREE.BoxGeometry(.02, .2, .034).translate(.085, .125, 0).rotateX(k / 10 * Math.PI * 2), met));
+    janteS = THREE.mergeGeometries(js);
     etrierG = new THREE.TorusGeometry(.158, .030, 8, 14, 1.0).scale(1, 1, 1.5).rotateY(Math.PI / 2).rotateX(-.5).translate(.020, 0, 0);
   }
   function pieces(M) { // éléments noirs et métalliques ajoutés à la carrosserie
@@ -216,7 +221,7 @@ const ModeleVoiture = (() => {
     for (const [z, av] of [[AV, 1], [AR, 0]]) for (const s of [-1, 1]) {
       const pivot = new THREE.Group(), cote = new THREE.Group(), tourne = new THREE.Group();
       pivot.position.set(s * (courbe(M.large, z) - .135), RAYON, z); if (s < 0) cote.rotation.y = Math.PI;
-      tourne.add(new THREE.Mesh(pneuG, partages.pneu), new THREE.Mesh(janteG, partages.jante)); cote.add(tourne, new THREE.Mesh(etrierG, partages.etrier)); pivot.add(cote); groupe.add(pivot); rs.push({ pivot, tourne, av, s });
+      const mp = new THREE.Mesh(pneuG, partages.pneu), mj = new THREE.Mesh(janteG, partages.jante); tourne.add(mp, mj); cote.add(tourne, new THREE.Mesh(etrierG, partages.etrier)); pivot.add(cote); groupe.add(pivot); rs.push({ pivot, tourne, av, s, mp, mj });
     }
     const sol = new THREE.Mesh(new THREE.PlaneGeometry(2.84, 5.3).rotateX(-Math.PI / 2), partages.sol); sol.position.y = 0.035; groupe.add(sol);
     groupe.traverse(o => { if (o.isMesh && o !== sol && !flammes.includes(o)) { o.castShadow = true; o.receiveShadow = true; } if (o !== sol) o.layers.enable(1); });
@@ -228,7 +233,7 @@ const ModeleVoiture = (() => {
       angle += e.vitesse * dt / RAYON; for (const r of rs) { r.tourne.rotation.x = r.s < 0 ? -angle : angle; if (r.av) r.pivot.rotation.y = e.braquage; }
       etat.frein.value += ((e.frein ? 1 : 0) - etat.frein.value) * Math.min(1, dt * 18); etat.turbo.value += ((e.turbo ? 1 : 0) - etat.turbo.value) * Math.min(1, dt * 12); etat.temps.value = temps;
       for (const f of flammes) f.visible = etat.turbo.value > 0.02;
-      if (camera) corps.geometry = groupe.position.distanceToSquared(camera.position) < 26 * 26 ? M.fin : M.simple;
+      if (camera) { const d = groupe.position.distanceToSquared(camera.position); corps.geometry = d < 26 * 26 ? M.fin : M.simple; const pres = d < 15 * 15; for (const r of rs) { r.mp.geometry = pres ? pneuG : pneuS; r.mj.geometry = pres ? janteG : janteS; } }
     }
     return { groupe, poser, etat };
   }

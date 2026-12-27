@@ -63,13 +63,13 @@ const Terrain = (() => {
   const uniformes = { masque: { value: null } };
 
   function materiauSol(tex, details) {
-    const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 });
+    const m = new THREE.MeshLambertMaterial();
     if (details) m.defines = { ...m.defines, DETAILS: 1 };
     m.onBeforeCompile = s => {
-      Object.assign(s.uniforms, uniformes);
+      Object.assign(s.uniforms, uniformes, { taches: { value: tex.taches } });
       for (const [n, t] of [["Herbe", tex.herbe], ["Foret", tex.foret], ["Sable", tex.sable], ["Roche", tex.roche]]) { s.uniforms["c" + n] = { value: t.c }; if (details) s.uniforms["n" + n] = { value: t.n }; }
       s.fragmentShader = s.fragmentShader.replace("void main() {", `
-        uniform sampler2D masque, cHerbe, cForet, cSable, cRoche;
+        uniform sampler2D masque, taches, cHerbe, cForet, cSable, cRoche;
         #ifdef DETAILS
           uniform sampler2D nHerbe, nForet, nSable, nRoche;
         #endif
@@ -81,11 +81,16 @@ const Terrain = (() => {
         float dehors = step(${demi.toFixed(1)}, max(abs(P.x), abs(P.y)));
         mq = mix(mq, vec4(smoothstep(-70.0, 90.0, P.x * 0.75 + P.y * 0.55 - 40.0), 1.0, 0.6, 1.0), dehors);
         vec2 uh = P / 5.0, uf = P / 4.3, us = P / 6.5, ur = vec2(P.x * 0.75 + P.y * 0.66, vMonde.y * 1.15 + (P.x - P.y) * 0.22) / 11.0;
-        vec4 a = texture2D(cHerbe, uh), b = texture2D(cForet, uf), c = texture2D(cSable, us), e = texture2D(cRoche, ur);
-        // Une seconde lecture, à grande échelle, casse la répétition du motif.
-        float g1 = texture2D(cForet, P / 61.0).a, g2 = texture2D(cSable, P / 47.0 + 0.3).a;
-        vec4 e2 = texture2D(cRoche, ur / 7.3);
-        a.rgb *= 0.72 + g1 * 0.65; b.rgb *= 0.75 + g2 * 0.6; c.rgb *= 0.80 + g1 * 0.42; e.rgb = mix(e.rgb, e2.rgb, 0.45);
+        vec2 dx = dFdx(P), dy = dFdy(P), rx = dFdx(ur), ry = dFdy(ur);
+        vec4 gt = texture2D(taches, P / 78.0); float g1 = gt.r, g2 = gt.g, e2 = texture2D(taches, vMonde.xz / 700.0 + vMonde.y / 900.0).r;
+        float pente0 = 1.0 - N0.y, base = mq.r + (g1 - 0.45) * 0.5;
+        // On ne lit que les matières réellement visibles à cet endroit.
+        bool vert = base < 0.83, ocre = base > 0.17, roc = pente0 > 0.09;
+        vec4 a = vec4(0.3), b = a, c = a, e = a;
+        if (vert) { a = textureGrad(cHerbe, uh, dx / 5.0, dy / 5.0); b = textureGrad(cForet, uf, dx / 4.3, dy / 4.3); }
+        if (ocre) c = textureGrad(cSable, us, dx / 6.5, dy / 6.5);
+        if (roc) { e = textureGrad(cRoche, ur, rx, ry); e.rgb = mix(e.rgb, textureGrad(cRoche, ur / 7.3, rx / 7.3, ry / 7.3).rgb, 0.45); }
+        a.rgb *= 0.72 + g1 * 0.65; b.rgb *= 0.75 + g2 * 0.6; c.rgb *= 0.80 + g1 * 0.42;
         float pente = 1.0 - N0.y;
         float pF = clamp(mq.b * 1.25 + (b.a - a.a) * 0.9 + (g2 - 0.45) * 1.2 - 0.12, 0.0, 1.0); pF = smoothstep(0.35, 0.65, pF);
         float pS = smoothstep(0.38, 0.62, mq.r + (c.a - a.a) * 0.30 + (g1 - 0.45) * 0.5);
@@ -93,24 +98,26 @@ const Terrain = (() => {
         float gravier = (1.0 - smoothstep(0.0, 0.30, mq.a + (g2 - 0.5) * 0.12)) * (1.0 - pS);
         vec4 t = mix(mix(a, b, max(pF, gravier)), c, pS); t = mix(t, e, pR);
         t.rgb = t.rgb * t.rgb; t.rgb = mix(t.rgb, t.rgb * vec3(1.35, 1.22, 1.05) + 0.012, gravier * 0.7);
-        float neige = smoothstep(430.0, 640.0, vMonde.y + (e2.a - 0.5) * 260.0 - pente * 190.0);
+        float neige = smoothstep(430.0, 640.0, vMonde.y + (e2 - 0.5) * 260.0 - pente * 190.0);
         t.rgb = mix(t.rgb, vec3(0.80, 0.84, 0.90), neige);
         diffuseColor.rgb = t.rgb;
         float ombreLoin = mix(1.0, mq.g, smoothstep(45.0, 75.0, loin));`)
       .replace("#include <normal_fragment_maps>", `
         float creux = 1.0;
         #ifdef DETAILS
-        if (loin < 260.0) {
-          vec4 q = mix(mix(texture2D(nHerbe, uh), texture2D(nForet, uf), max(pF, gravier)), texture2D(nSable, us), pS); q = mix(q, texture2D(nRoche, ur), pR);
-          float force = 1.0 - smoothstep(120.0, 260.0, loin);
-          vec2 r = (q.xy * 2.0 - 1.0) * force;
-          normal = normalize(normal + (viewMatrix * vec4(r.x, 0.0, r.y, 0.0)).xyz * 1.1);
-          roughnessFactor = mix(0.95, q.z, force); creux = mix(1.0, q.w, force);
+        if (loin < 120.0) {
+          vec4 q = vec4(0.5, 0.5, 1.0, 1.0);
+          if (vert) q = max(pF, gravier) < 0.5 ? textureGrad(nHerbe, uh, dx / 5.0, dy / 5.0) : textureGrad(nForet, uf, dx / 4.3, dy / 4.3);
+          if (ocre) q = mix(q, textureGrad(nSable, us, dx / 6.5, dy / 6.5), pS);
+          if (roc) q = mix(q, textureGrad(nRoche, ur, rx, ry), pR);
+          float force = 1.0 - smoothstep(60.0, 120.0, loin);
+          normal = normalize(normal + (viewMatrix * vec4((q.x * 2.0 - 1.0) * force, 0.0, (q.y * 2.0 - 1.0) * force, 0.0)).xyz * 1.1);
+          creux = mix(1.0, q.w, force);
         }
         #endif`)
       .replace("#include <lights_fragment_end>", `#include <lights_fragment_end>
-        reflectedLight.directDiffuse *= ombreLoin; reflectedLight.directSpecular *= ombreLoin * 0.4;
-        reflectedLight.indirectDiffuse *= creux * mix(0.55, 1.0, mq.g); reflectedLight.indirectSpecular *= creux * 0.5;`);
+        reflectedLight.directDiffuse *= ombreLoin;
+        reflectedLight.indirectDiffuse += diffuseColor.rgb * ambiance(N0) * creux * mix(0.55, 1.0, mq.g);`);
     };
     m.customProgramCacheKey = () => "sol" + (details ? 1 : 0);
     return m;
@@ -156,25 +163,22 @@ const Terrain = (() => {
     const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
     m.defines = { ...m.defines, ...(details && { DETAILS: 1 }), ...(reflet.actif && { REFLET: 1 }) };
     m.onBeforeCompile = s => {
-      Object.assign(s.uniforms, uniformes, { cAsp: { value: tex.asphalte.c }, nAsp: { value: tex.asphalte.n }, cSab: { value: tex.sable.c }, cFor: { value: tex.foret.c } }, reflet.uniformes);
+      Object.assign(s.uniforms, uniformes, { cAsp: { value: tex.asphalte.c }, nAsp: { value: tex.asphalte.n }, cSab: { value: tex.sable.c }, cFor: { value: tex.foret.c }, taches: { value: tex.taches } }, reflet.uniformes);
       s.vertexShader = s.vertexShader.replace("void main() {", "attribute vec4 route; varying vec4 vR; void main() { vR = route;");
       s.fragmentShader = s.fragmentShader.replace("void main() {", `
         varying vec4 vR; // écart latéral, distance, courbure, désert
-        uniform sampler2D masque, cAsp, nAsp, cSab, cFor;
+        uniform sampler2D masque, cAsp, nAsp, cSab, cFor, taches;
         #ifdef REFLET
           uniform sampler2D imageReflet; uniform mat4 matReflet; uniform vec3 centreReflet;
         #endif
-        float al2(vec2 p){ vec3 k = fract(vec3(p.xyx) * 0.1031); k += dot(k, k.yzx + 33.33); return fract((k.x + k.y) * k.z); }
-        float doux(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(al2(i), al2(i + vec2(1, 0)), f.x), mix(al2(i + vec2(0, 1)), al2(i + vec2(1, 1)), f.x), f.y); }
-        float nuage(vec2 p){ return doux(p) * 0.5 + doux(p * 2.1 + 7.0) * 0.27 + doux(p * 4.7 + 3.0) * 0.15 + doux(p * 11.0) * 0.08; }
         float bande(float x, float l){ float w = fwidth(x) + 0.004; return 1.0 - smoothstep(l - w, l + w, abs(x)); }
         void main() {`)
       .replace("#include <map_fragment>", `
         float d = vR.x, ad = abs(d), q = vR.y, sec = vR.w; vec2 P = vMonde.xz;
         float loin = length(vMonde - cameraPosition);
         vec4 mq = texture2D(masque, P / ${(2 * demi).toFixed(1)} + 0.5);
-        vec4 t = texture2D(cAsp, P / 2.6); float usure = nuage(P / 9.0), plaq = nuage(P / 5.0 + 31.0);
-        vec3 col = t.rgb * t.rgb;
+        vec4 t = texture2D(cAsp, P / 2.6); float usure = texture2D(taches, P / 72.0).r, plaq = texture2D(taches, P / 40.0 + 0.4).g;
+        vec3 col = mix(vec3(0.030), t.rgb * t.rgb, 0.72);
         col *= 0.75 + usure * 0.65;
         // Réparations rectangulaires de la chaussée
         vec2 cel = vec2(floor(q / 23.0), floor((d + 6.5) / 3.25)); float al = fract(sin(dot(cel, vec2(12.99, 78.23))) * 43758.5);
@@ -201,7 +205,7 @@ const Terrain = (() => {
         col = mix(col, bas, mord);
         // Eau : la rugosité sépare la route mouillée (lisse) de la route sèche (mate)
         
-        float humide = smoothstep(0.30, 0.75, (1.0 - sec) * 0.62 + (nuage(P / 26.0 + 5.0) - 0.5) * 1.6) * (1.0 - sec);
+        float humide = smoothstep(0.30, 0.75, (1.0 - sec) * 0.62 + (texture2D(taches, P / 208.0 + 0.2).r - 0.5) * 1.6) * (1.0 - sec);
         float flaque = humide * smoothstep(0.545, 0.60, plaq * 0.72 + (0.5 - t.a) * 0.10 + humide * 0.10 + exp(-pow((ad - 1.9) / 0.7, 2.0)) * 0.05 + smoothstep(4.0, 6.4, ad) * 0.05) * (1.0 - vib) * (1.0 - mord);
         humide *= 1.0 - mord * 0.7;
         col *= mix(1.0, 0.52, humide * (1.0 - 0.6 * peinture));

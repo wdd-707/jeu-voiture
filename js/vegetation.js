@@ -121,16 +121,16 @@ const Vegetation = (() => {
     }
     return { bois: THREE.mergeGeometries(bois), feuilles: cartes(L) };
   }
-  function cactus() {
-    const parts = [], cote = (h, r) => { const g = new THREE.CapsuleGeometry(r, h, 4, 24).translate(0, h / 2 + r, 0), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const e = 1 + 0.10 * Math.cos(Math.atan2(p.getZ(i), p.getX(i)) * 12); p.setX(i, p.getX(i) * e); p.setZ(i, p.getZ(i) * e); } g.computeVertexNormals(); return g; };
+  function cactus(tours = 24) {
+    const parts = [], cote = (h, r) => { const g = new THREE.CapsuleGeometry(r, h, tours > 12 ? 4 : 2, tours).translate(0, h / 2 + r, 0), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const e = 1 + 0.10 * Math.cos(Math.atan2(p.getZ(i), p.getX(i)) * 12); p.setX(i, p.getX(i) * e); p.setZ(i, p.getZ(i) * e); } g.computeVertexNormals(); return g; };
     parts.push(cote(4.0, 0.28).translate(0, -0.3, 0));
     for (const [y, c, h] of [[1.5, 1, 1.4], [2.1, -1, 1.1]]) {
       parts.push(cote(0.62, 0.17).rotateZ(-c * Math.PI / 2).translate(c * 0.05, y, 0), cote(h, 0.18).translate(c * 0.86, y - 0.18, 0));
     }
     return THREE.mergeGeometries(parts);
   }
-  function rocher(g0) {
-    let g = new THREE.IcosahedronGeometry(1, 6); g.deleteAttribute("uv"); g.deleteAttribute("normal"); g = THREE.mergeVertices(g, 1e-4);
+  function rocher(g0, detail = 6) {
+    let g = new THREE.IcosahedronGeometry(1, detail); g.deleteAttribute("uv"); g.deleteAttribute("normal"); g = THREE.mergeVertices(g, 1e-4);
     const p = g.attributes.position, a = Bruit.alea(g0), plans = Array.from({ length: 15 }, () => ({ n: V(a() - 0.5, a() - 0.35, a() - 0.5).normalize(), d: 0.62 + a() * 0.3 }));
     for (let i = 0; i < p.count; i++) {
       const v = V(p.getX(i), p.getY(i), p.getZ(i));
@@ -142,7 +142,7 @@ const Vegetation = (() => {
 
   // ---------- Matériaux ----------
   function feuillage(map) {
-    const m = new THREE.MeshStandardMaterial({ map, alphaTest: 0.30, side: THREE.DoubleSide, roughness: 0.85 });
+    const m = new THREE.MeshLambertMaterial({ map, alphaTest: 0.30, side: THREE.DoubleSide });
     m.onBeforeCompile = s => {
       s.fragmentShader = s.fragmentShader
         .replace("#include <normal_fragment_begin>", "vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal; float faceDirection = 1.0;")
@@ -150,7 +150,7 @@ const Vegetation = (() => {
         .replace("#include <lights_fragment_end>", `#include <lights_fragment_end>
           vec3 sv = normalize((viewMatrix * vec4(DIR_SOLEIL, 0.0)).xyz); float contre = pow(max(dot(-normalize(vViewPosition), sv), 0.0), 3.0);
           reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.5, 1.35, 0.55) * (contre * 1.1 + 0.10);
-          reflectedLight.indirectSpecular *= 0.35;`);
+          reflectedLight.indirectDiffuse += diffuseColor.rgb * ambiance(normalize(inverseTransformDirection(normal, viewMatrix)));`);
     };
     m.customProgramCacheKey = () => "feuillage"; return m;
   }
@@ -200,17 +200,22 @@ const Vegetation = (() => {
   const M = new THREE.Matrix4(), Qr = new THREE.Quaternion(), Y = V(0, 1, 0), P = V(0, 0, 0), S = V(1, 1, 1), couleur = new THREE.Color();
   const matrice = o => M.compose(P.set(o.x, o.y, o.z), Qr.setFromAxisAngle(Y, o.a), S.setScalar(o.e));
 
+  const images = [], portee = t => t === "buisson" ? Math.min(95, distance * 1.2) : distance * 1.15;
+  function paquets(liste) { const p = new Map(); for (const o of liste) { const c = Math.floor(o.x / 256) + "," + Math.floor(o.z / 256); if (!p.has(c)) p.set(c, []); p.get(c).push(o); } return p.values(); }
+  // Dans le reflet de la route, tous les arbres sont des images : invisible à l'œil, et bien plus rapide.
+  function pourReflet(oui) { for (const m of images) m.uniforms.proche.value = oui ? 0 : distance - 6; }
+
   function creer(rendu, scene, tex, q) {
     distance = q.arbres;
-    const ecorce = new THREE.MeshStandardMaterial({ roughness: 0.95 });
+    const ecorce = new THREE.MeshLambertMaterial();
     ecorce.onBeforeCompile = s => { s.uniforms.cE = { value: tex.ecorce.c }; s.vertexShader = s.vertexShader.replace("void main() {", "varying vec2 vU; void main() { vU = uv;");
-      s.fragmentShader = s.fragmentShader.replace("void main() {", "varying vec2 vU; uniform sampler2D cE; void main() {").replace("#include <map_fragment>", "vec3 ec = texture2D(cE, vU).rgb; diffuseColor.rgb *= ec * ec;"); };
+      s.fragmentShader = s.fragmentShader.replace("void main() {", "varying vec2 vU; uniform sampler2D cE; void main() {").replace("#include <map_fragment>", "vec3 ec = texture2D(cE, vU).rgb; diffuseColor.rgb *= ec * ec;").replace("#include <lights_fragment_end>", "#include <lights_fragment_end>\n reflectedLight.indirectDiffuse += diffuseColor.rgb * ambiance(normalize(inverseTransformDirection(normal, viewMatrix)));"); };
     ecorce.customProgramCacheKey = () => "ecorce";
     const aiguilles = feuillage(imageSapin()), feuilles = feuillage(imageFeuilles()), brousse = feuillage(imageBuisson()), roche = triplan(tex);
     const vertCactus = new THREE.MeshStandardMaterial({ color: 0x5d6d3a, roughness: 0.8 });
     const arbres = { sapin: [sapin(3, 13, 2.7), aiguilles, 13.4, 6.4], sapin2: [sapin(8, 13, 2.1), aiguilles, 13.4, 6.4], feuillu: [feuillu(5, 9.5, 3.4), feuilles, 10.5, 9], feuillu2: [feuillu(12, 9.5, 2.9), feuilles, 10.5, 9] };
     const touffe = []; for (let k = 0; k < 5; k++) { const A = k * 1.26, c = Math.cos(A), s = Math.sin(A); touffe.push({ o: V(c * 0.1, -0.05, s * 0.1), v: V(c * 0.35, 1.05, s * 0.35), u: V(-s, 0, c).multiplyScalar(1.4), chute: 0, n: () => V(c * 0.3, 1, s * 0.3).normalize() }); }
-    const autres = { cactus: [cactus(), vertCactus], buisson: [cartes(touffe), brousse], rocher: [rocher(21), roche], rocher2: [rocher(37), roche] };
+    const autres = { cactus: [cactus(), vertCactus, cactus(7)], buisson: [cartes(touffe), brousse, cartes(touffe.slice(0, 2))], rocher: [rocher(21), roche, rocher(21, 2)], rocher2: [rocher(37), roche, rocher(37, 2)] };
 
     const instances = (geo, mat, max, ombre = true) => { const m = new THREE.InstancedMesh(geo, mat, max); m.frustumCulled = false; m.castShadow = ombre; m.pres = 0;
       // Seuls les objets proches (rangés en premier) projettent une ombre.
@@ -219,17 +224,23 @@ const Vegetation = (() => {
     for (const t of TYPES) {
       if (arbres[t]) {
         const [g, mat, H, L] = arbres[t], n = Math.round(60 + distance * distance / 65);
-        proches[t] = [instances(g.bois, ecorce, n), instances(g.feuilles, mat, n)]; for (const m of proches[t]) m.layers.enable(1);
+        proches[t] = [instances(g.bois, ecorce, n), instances(g.feuilles, mat, n)]; 
         const liste = objets.filter(o => o.type === t), plan = new THREE.PlaneGeometry(L, H).translate(0, H / 2, 0);
         // Les images lointaines sont regroupées par carrés de 256 m, pour ignorer ceux qui sont hors champ.
         const im = materiauImage(photographier(rendu, g, mat, H, L)); im.uniforms.proche.value = distance - 6;
-        const paquets = new Map(); for (const o of liste) { const c = Math.floor(o.x / 256) + "," + Math.floor(o.z / 256); if (!paquets.has(c)) paquets.set(c, []); paquets.get(c).push(o); }
-        for (const l of paquets.values()) {
+        for (const l of paquets(liste)) {
           const geo = plan.clone(), m = new THREE.InstancedMesh(geo, im, l.length), te = new Float32Array(l.length);
           l.forEach((o, i) => { m.setMatrixAt(i, matrice(o)); te[i] = o.teinte; }); geo.setAttribute("teinte", new THREE.InstancedBufferAttribute(te, 1));
-          m.computeBoundingSphere(); m.boundingSphere.radius += 6; m.layers.enable(1); scene.add(m); loins.push(m);
+          m.computeBoundingSphere(); m.boundingSphere.radius += 6; m.layers.enable(1); scene.add(m); loins.push(m); if (!images.includes(im)) images.push(im);
         }
-      } else { const [g, mat] = autres[t]; proches[t] = [instances(g, mat, 420)]; }
+      } else {
+        const [g, mat, gLoin] = autres[t]; proches[t] = [instances(g, mat, 420)];
+        // Au loin : une version simple, toujours présente. Plus rien n'apparaît d'un coup.
+        const ml = mat.clone(), avant = mat.onBeforeCompile; ml.customProgramCacheKey = () => "loin" + mat.customProgramCacheKey();
+        ml.onBeforeCompile = (s, r) => { avant && avant(s, r); s.vertexShader = s.vertexShader.replace("#include <project_vertex>", `#include <project_vertex>
+          if (distance(instanceMatrix[3].xz, cameraPosition.xz) < ${(portee(t) - 7).toFixed(1)}) gl_Position = vec4(0.0, 0.0, -2.0, 1.0);`); };
+        for (const l of paquets(objets.filter(o => o.type === t))) { const m = new THREE.InstancedMesh(gLoin, ml, l.length); l.forEach((o, i) => { m.setMatrixAt(i, matrice(o)); m.setColorAt(i, couleur.setScalar(o.teinte)); }); m.computeBoundingSphere(); m.boundingSphere.radius += 4; scene.add(m); }
+      }
     }
     if (q.herbe) creerHerbe(scene, q);
   }
@@ -246,7 +257,7 @@ const Vegetation = (() => {
     for (let i = 0; i < q.herbe; i++) base.set([a() * T, a() * T, a()], i * 3);
     g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(n, 3)); g.setIndex(ind); g.setAttribute("base", new THREE.InstancedBufferAttribute(base, 3)); g.instanceCount = q.herbe;
     const u = { hauteurs: { value: Terrain.imageHauteurs() }, masque: Terrain.uniformes.masque, temps: { value: 0 }, centre: { value: V(0, 0, 0) } };
-    const m = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.8 });
+    const m = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
     m.onBeforeCompile = s => {
       Object.assign(s.uniforms, u);
       s.vertexShader = s.vertexShader.replace("void main() {", `attribute vec3 base; uniform sampler2D hauteurs, masque; uniform float temps; uniform vec3 centre; varying vec2 vH;
@@ -268,7 +279,7 @@ const Vegetation = (() => {
         .replace("#include <map_fragment>", "diffuseColor.rgb = mix(vec3(0.030, 0.040, 0.012), mix(vec3(0.17, 0.20, 0.055), vec3(0.32, 0.26, 0.11), vH.y * vH.y), vH.x);")
         .replace("#include <normal_fragment_begin>", "vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal; float faceDirection = 1.0;")
         .replace("#include <lights_fragment_end>", `#include <lights_fragment_end>
-          vec3 sv = normalize((viewMatrix * vec4(DIR_SOLEIL, 0.0)).xyz); reflectedLight.directDiffuse *= 1.0 + 1.2 * vH.x * pow(max(dot(-normalize(vViewPosition), sv), 0.0), 3.0); reflectedLight.indirectSpecular *= 0.2;`);
+          vec3 sv = normalize((viewMatrix * vec4(DIR_SOLEIL, 0.0)).xyz); reflectedLight.directDiffuse *= 1.0 + 1.2 * vH.x * pow(max(dot(-normalize(vViewPosition), sv), 0.0), 3.0); reflectedLight.indirectDiffuse += diffuseColor.rgb * ambiance(vec3(0.0, 1.0, 0.0));`);
     };
     herbe = new THREE.Mesh(g, m); herbe.frustumCulled = false; herbe.receiveShadow = true; herbe.uniformes = u; scene.add(herbe);
   }
@@ -279,13 +290,12 @@ const Vegetation = (() => {
     if (dernier.distanceTo(camera.position) < 6) return;
     dernier.copy(camera.position);
     const n = {}; for (const t of TYPES) n[t] = 0;
-    const portee = { cactus: distance * 2 + 130, buisson: Math.min(170, distance * 1.7), rocher: distance * 2 + 130, rocher2: distance * 2 + 130 };
-    for (const pres of [true, false]) { for (const o of objets) {
-      const d2 = (o.x - dernier.x) ** 2 + (o.z - dernier.z) ** 2, r = portee[o.type] || distance; if (d2 > r * r || d2 < 85 * 85 !== pres) continue;
+        for (const pres of [true, false]) { for (const o of objets) {
+      const d2 = (o.x - dernier.x) ** 2 + (o.z - dernier.z) ** 2, r = o.h > 0 ? distance : portee(o.type); if (d2 > r * r || d2 < 85 * 85 !== pres) continue;
       const l = proches[o.type], i = n[o.type]; if (i >= l[0].instanceMatrix.count) continue;
       matrice(o); couleur.setRGB(o.teinte, o.teinte, o.teinte); for (const m of l) { m.setMatrixAt(i, M); m.setColorAt(i, couleur); } n[o.type]++;
     } if (pres) for (const t of TYPES) for (const m of proches[t]) m.pres = n[t]; }
     for (const t of TYPES) for (const m of proches[t]) { m.count = n[t]; m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; }
   }
-  return { placer, ajouterObstacle, obstacles, creer, suivre, objets };
+  return { placer, ajouterObstacle, obstacles, creer, suivre, pourReflet, objets };
 })();

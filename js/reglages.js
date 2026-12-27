@@ -31,12 +31,13 @@ const REGLAGES = {
 
   // Chaque niveau de qualité : plus c'est haut, plus la carte graphique travaille.
   qualite: {
-    bas:    { densite: 0.8, msaa: 0, ombre: 1024, reflet: 0,    herbe: 0,     arbres: 45,  ao: false, flou: 0, halo: 4, details: 0 },
-    moyen:  { densite: 1.0, msaa: 2, ombre: 1536, reflet: 0.33, herbe: 5000,  arbres: 70,  ao: false, flou: 5, halo: 5, details: 1 },
-    eleve:  { densite: 1.25, msaa: 4, ombre: 2048, reflet: 0.5, herbe: 14000, arbres: 110, ao: true,  flou: 8, halo: 6, details: 1 },
+    bas:    { densite: 1.0, msaa: 0, ombre: 1024, reflet: 0,    herbe: 0,     arbres: 45,  ao: false, flou: 0, halo: 4, details: 0 },
+    moyen:  { densite: 1.5, msaa: 2, ombre: 1536, reflet: 0.33, herbe: 5000,  arbres: 70,  ao: false, flou: 5, halo: 5, details: 1 },
+    eleve:  { densite: 2.0, msaa: 4, ombre: 2048, reflet: 0.5, herbe: 14000, arbres: 110, ao: true,  flou: 8, halo: 6, details: 1 },
     ultra:  { densite: 2.0, msaa: 4, ombre: 4096, reflet: 0.75, herbe: 30000, arbres: 170, ao: true,  flou: 12, halo: 6, details: 1 }
   },
-  imagesCible: 40,        // en dessous, la résolution baisse toute seule
+  images: { mini: 31, confort: 42 }, // sous « mini » images/s la résolution baisse ; au-dessus de « confort » elle remonte
+  resolutionMini: 0.62,   // jamais en dessous de 62 % de la résolution de l'écran
 
   reseau: { envois: 20, retard: 0.12 } // messages par seconde ; retard d'affichage des amis (s)
 };

@@ -25,6 +25,8 @@ Object.assign(THREE.ShaderChunk, {
   fog_pars_fragment: `#ifdef USE_FOG
     varying vec3 vMonde;
     ${GLSL_CIEL}
+    // Lumière indirecte approchée : ciel au-dessus, sol éclairé en dessous. Bien moins coûteux qu'une vraie image du décor.
+    vec3 ambiance(vec3 N) { return mix(vec3(0.24, 0.19, 0.14), vec3(0.43, 0.47, 0.56), N.y * 0.5 + 0.5) + vec3(0.14, 0.09, 0.05) * max(dot(N, DIR_SOLEIL), 0.0); }
     vec3 brumer(vec3 c, vec3 p) {
       vec3 v = p - cameraPosition; float l = length(v); vec3 d = v / l;
       const float K = 0.016;
