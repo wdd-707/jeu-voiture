@@ -15,7 +15,7 @@ class Effets {
           if (vI.w < 0.0) { float a = smoothstep(0.5, 0.22, length(q)) * vI.y; if (a < 0.02) discard; gl_FragColor = vec4(brumer(vT * (vT.r > 2.0 ? 1.0 : mix(1.0, 0.42, fogNear)) * (0.75 + q.y), vMonde), a); return; } // éclats et gouttes
           float c = cos(vI.z), s = sin(vI.z); vec2 r = mat2(c, s, -s, c) * q; float cote = floor(vI.w * 3.99); vec2 u = (clamp(r + 0.5, 0.01, 0.99) + vec2(mod(cote, 2.0), floor(cote * 0.5))) * 0.5; vec4 t = texture2D(fumee, u);
           // Le nuage se déchire en vieillissant, au lieu de simplement pâlir ; il s'estompe aussi au contact du sol.
-          float ero = vA.x * 0.55, a = smoothstep(ero, ero + 0.42, t.a) * vI.y * smoothstep(-0.02, 0.22, vA.y + q.y); if (a < 0.004) discard;
+          float ero = vA.x * 0.55, a = smoothstep(ero, ero + 0.60, t.a) * vI.y * smoothstep(-0.02, 0.22, vA.y + q.y); if (a < 0.004) discard;
           vec2 nr = mat2(c, -s, s, c) * (t.rg * 2.0 - 1.0); vec3 n = normalize(vec3(nr, 0.65)), sv = normalize((viewMatrix * vec4(DIR_SOLEIL, 0.0)).xyz), haut = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
           float so = dot(n, sv) * 0.5 + 0.5, contre = pow(max(-sv.z, 0.0), 3.0) * (1.0 - t.a) * 1.3; so = so * so;
           vec3 l = mix(vec3(0.46, 0.49, 0.55) * (0.72 + 0.28 * dot(n, haut)) + vec3(1.35, 1.06, 0.76) * (0.22 + 0.85 * so + contre), vec3(0.33, 0.36, 0.39) * (0.80 + 0.35 * dot(n, haut)), fogNear);
@@ -69,16 +69,16 @@ class Effets {
         const le = () => Math.random() * vit * dt, X = q => x - v.vx / vit * q + h() * .25, Z = q => z - v.vz / vit * q + h() * .25;
         if (!route) {
           const co = sable ? [.80, .61, .40] : [.36, .29, .20], f = (sable ? 1 : .55) * (.55 + Math.min(1, vit / 18) * .6 + virage * .7 * charge + Math.min(.6, v.derapage * .12));
-          while (m.a > .85) { m.a -= .85; const q = le(); this.emettre(X(q), y, Z(q), v.vx * .26 + h() * 1.6 + gx, 1.2 + Math.random() * 2.0 + vit * .045, v.vz * .26 + h() * 1.6 + gz, .45 + Math.random() * .3, 1.8 + vit * .065, 1.9 + Math.random() * 1.3, Math.min(.58, .42 * f), co); } // volute dense
-          while (m.b > 2.6) { m.b -= 2.6; const q = le(); this.emettre(X(q), y + .3, Z(q), v.vx * .12 + h() * 1.5 + gx * .4 + 1.0, .5 + Math.random() * .7, v.vz * .12 + h() * 1.5 + gz * .4 + .6, 1.6, 2.4, 3.8 + Math.random() * 1.8, .20 * f, co, 0, y - .1); } // voile qui reste en l'air
+          while (m.a > .85) { m.a -= .85; const q = le(); this.emettre(X(q), y, Z(q), v.vx * .26 + h() * 1.6 + gx, 0.9 + Math.random() * 1.6 + vit * .034, v.vz * .26 + h() * 1.6 + gz, .45 + Math.random() * .3, 1.6 + vit * .054, 1.5 + Math.random() * 1.2, Math.min(.54, .39 * f), co); } // volute dense
+          while (m.b > 2.6) { m.b -= 2.6; const q = le(); this.emettre(X(q), y + .3, Z(q), v.vx * .12 + h() * 1.5 + gx * .4 + 1.0, .5 + Math.random() * .7, v.vz * .12 + h() * 1.5 + gz * .4 + .6, 1.3, 2.1, 3.2 + Math.random() * 1.6, .16 * f, co, 0, y - .1); } // voile qui reste en l'air
           while (m.c > (virage > .3 ? .45 : 1.1)) { m.c -= virage > .3 ? .45 : 1.1; this.emettre(x + h() * .2, y, z + h() * .2, v.vx * .45 + h() * 4 + gx, 1.8 + Math.random() * 3, v.vz * .45 + h() * 4 + gz, .03 + Math.random() * .045, 0, .9, 1, sable ? [.42, .30, .18] : [.13, .09, .05], 9.8); } // grains et mottes
         } else if (v.humide > .6) {
           const fl = Terrain.flaque(x, z, v.piste ? v.piste.d - 0 + k * .8 : 0), F = Math.min(1, vit / 26), rouge = v.frein ? .5 : .14; // les feux arrière teintent les embruns
-          if (vit > 6) { while (m.a > .75) { m.a -= .75; const q = le(); this.emettre(X(q), y + .1, Z(q), v.vx * .40 + h() * 1.8 + gx * .7, .7 + Math.random() * 1.3 + vit * .035, v.vz * .40 + h() * 1.8 + gz * .7, .28 + Math.random() * .2, 1.5 + vit * .06, .70 + Math.random() * .5, .07 + .13 * F, [.95 + rouge * .5, .98, 1.02]); }
-            while (m.b > 2.4) { m.b -= 2.4; const q = le(); this.emettre(X(q), y + .5, Z(q), v.vx * .22 + h() + 1.2, .5 + Math.random() * .6, v.vz * .22 + h() + .7, 1.1, 2.3, 2.0 + Math.random(), .05 + .08 * F, [.95, .98, 1.02], 0, y - .1); } // brume d'eau
+          if (vit > 6) { while (m.a > .75) { m.a -= .75; const q = le(); this.emettre(X(q), y + .1, Z(q), v.vx * .40 + h() * 1.8 + gx * .7, .5 + Math.random() * 1.0 + vit * .026, v.vz * .40 + h() * 1.8 + gz * .7, .28 + Math.random() * .2, 1.2 + vit * .044, .55 + Math.random() * .45, .045 + .085 * F, [.95 + rouge * .5, .98, 1.02]); }
+            while (m.b > 2.4) { m.b -= 2.4; const q = le(); this.emettre(X(q), y + .5, Z(q), v.vx * .22 + h() + 1.2, .5 + Math.random() * .6, v.vz * .22 + h() + .7, 1.1, 2.3, 1.6 + Math.random() * .9, .035 + .055 * F, [.95, .98, 1.02], 0, y - .1); } // brume d'eau
             while (m.c > .32) { m.c -= .32; this.emettre(x + h() * .25, y, z + h() * .25, v.vx * (.45 + Math.random() * .35) + h() * 2.6 + gx, 1.2 + Math.random() * 2.2 + vit * .05, v.vz * (.45 + Math.random() * .35) + h() * 2.6 + gz, .014 + Math.random() * .026, 0, .7, .75, [1.0, 1.05, 1.1], 9.8); } }
           if (fl > .62 && vit > 7) for (let n = Math.ceil(2 * this.dose); n--;) { // gerbe d'eau quand la roue traverse une flaque
-            const la = (2.2 + Math.random() * 3.8) * F * 1.5 + 1, ax = -c * k * la, az = s * k * la, av = 1.3 * Math.random(); this.emettre(x + s * av, y, z + c * av, v.vx * .55 + ax, 1.6 + Math.random() * 2.6 * (.5 + F), v.vz * .55 + az, .18, 2.2 + F * 1.8, .45 + Math.random() * .35, .25 * fl, [1.05, 1.08, 1.12]);
+            const la = (2.2 + Math.random() * 3.8) * F * 1.5 + 1, ax = -c * k * la, az = s * k * la, av = 1.3 * Math.random(); this.emettre(x + s * av, y, z + c * av, v.vx * .55 + ax, 1.6 + Math.random() * 2.6 * (.5 + F), v.vz * .55 + az, .18, 2.2 + F * 1.8, .38 + Math.random() * .30, .16 * fl, [1.05, 1.08, 1.12]);
             for (let e = 0; e < 5; e++) this.emettre(x + s * av, y, z + c * av, v.vx * .6 + ax * (.6 + Math.random()) + h() * 2, 2 + Math.random() * 4 * (.5 + F), v.vz * .6 + az * (.6 + Math.random()) + h() * 2, .018 + Math.random() * .034, 0, .9, .85, [1.1, 1.15, 1.2], 9.8); }
         } else {
           if (v.humide < .3 && vit > 22) while (m.b > 1.5) { m.b -= 1.5; const q = le(); this.emettre(X(q), y, Z(q), v.vx * .25 + h() * 2, .4 + Math.random() * .7, v.vz * .25 + h() * 2, .6, 2.8, 1.3 + Math.random(), .055, [.78, .60, .41]); } // sable posé sur la route
@@ -113,7 +113,7 @@ class Effets {
     this.points.material.uniforms.hauteur.value = hauteur / 2;
     this.p.forEach((p, i) => {
       if (p.vie > 0) { p.vie -= dt; const f = Math.exp(-dt * (p.poids ? .35 : 1.3)); p.vx *= f; p.vy = p.vy * f + (p.poids ? -p.poids : .15) * dt; if (p.poids && p.y < p.sol && p.vy < 0) { p.y = p.sol; p.vy *= -.28; p.vx *= .55; p.vz *= .55; } p.vz *= f; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.taille += p.croit * dt; p.croit *= Math.exp(-dt * .9); if (!p.poids) p.a += (p.g - .5) * dt * .9; }
-      const t = p.vie > 0 ? p.vie / p.duree : 0; this.info[i * 4 + 1] = t > 0 ? p.alpha * Math.min(1, (1 - t) * 12) * (p.poids ? Math.min(1, t * 4) : Math.min(1, t * 1.8)) : 0; this.age[i * 2] = 1 - t; this.age[i * 2 + 1] = p.sol; if (t <= 0) return;
+      const t = p.vie > 0 ? p.vie / p.duree : 0; this.info[i * 4 + 1] = t > 0 ? p.alpha * Math.min(1, (1 - t) * (p.poids ? 12 : 11)) * (p.poids ? Math.min(1, t * 4) : Math.min(1, t * 1.8)) : 0; this.age[i * 2] = 1 - t; this.age[i * 2 + 1] = p.sol; if (t <= 0) return;
       this.pos.set([p.x, p.y, p.z], i * 3); this.info[i * 4] = p.taille; this.info[i * 4 + 2] = p.a; this.info[i * 4 + 3] = p.poids ? -1 : p.g; this.teinte.set(p.c, i * 3);
     });
     const a = this.points.geometry.attributes; a.position.needsUpdate = a.info.needsUpdate = a.teinte.needsUpdate = a.age.needsUpdate = true;
