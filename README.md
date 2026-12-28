@@ -31,6 +31,13 @@ Sur téléphone, des boutons apparaissent à l'écran.
 
 La mini-carte tourne avec la voiture ; on peut la rendre fixe dans « Réglages et commandes ».
 
+## Installer sur téléphone
+
+- Android (Chrome, Brave, Edge) : ouvrir le lien, puis « Installer l'application » dans le menu du jeu.
+- iPhone : ouvrir le lien dans Safari, puis Partager > « Sur l'écran d'accueil ».
+
+Le jeu s'ouvre alors en plein écran et fonctionne sans réseau, sauf les parties entre amis. Il se met à jour seul quand il y a du réseau.
+
 ## Jouer avec des amis
 
 1. « Course avec des amis », puis « Créer une partie ».
@@ -67,6 +74,7 @@ Chaque voiture est un rectangle rigide de 1400 kg. Un choc est une impulsion app
 | `js/ia.js` | Adversaires |
 | `js/reseau.js` | Parties entre amis |
 | `js/main.js` | Déroulement du jeu |
+| `manifest.webmanifest`, `sw.js`, `js/application.js` | Application installable et mode hors ligne |
 
 ## Avancement
 
