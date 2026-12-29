@@ -6,22 +6,26 @@ class Voiture {
     this.placer(0, 0);
   }
 
-  placer(s, d) { // pose la voiture sur la route, à la distance s du départ
-    const p = Piste.point(s, d);
+  // Où est la voiture : sur le parcours de course (piste) et sur la route la plus proche (route) ?
+  situer() { const p = this.piste = Piste.situer(this.x, this.z, this.indice); this.indice = p.i; this.route = Routes.situer(this.x, this.z); return p; }
+  placer(s, d, trace = Piste) { // pose la voiture sur le parcours (ou sur une route donnée), à la distance s du départ
+    const p = trace.point(s, d);
     Object.assign(this, { x: p.x, z: p.z, y: p.y, cap: p.cap, vx: 0, vy: 0, vz: 0, rotation: 0, braquage: 0, tangage: 0, roulis: 0, inclinaison: 0, plongee: 0,
-      vitesse: 0, lateral: 0, auSol: true, frein: false, turbo: false, derapage: 0, indice: p.i, surface: "asphalte", choc: 0, humide: 0, etourdi: 0, effort: 0, vPlongee: 0, vInclinaison: 0, impacts: [] });
-    this.reserve ??= 1; this.turboBloque = false; this.solAvant = p.y;
+      vitesse: 0, lateral: 0, auSol: true, frein: false, turbo: false, derapage: 0, indice: trace === Piste ? p.i : -1, surface: "asphalte", choc: 0, humide: 0, etourdi: 0, effort: 0, vPlongee: 0, vInclinaison: 0, impacts: [] });
+    this.situer(); this.reserve ??= 1; this.turboBloque = false; this.solAvant = p.y;
   }
 
   // c : { gaz 0..1, frein 0..1, direction -1..1 (positif = gauche), main, turbo }
   avancerDe(dt, c) {
     // Juste après un gros choc, le moteur et les pneus répondent mal pendant un court instant.
     this.etourdi = Math.max(0, this.etourdi - dt); const sonne = Math.min(1, this.etourdi); if (sonne > 0) c = { ...c, gaz: c.gaz * (1 - 0.85 * sonne), direction: c.direction * (1 - 0.6 * sonne), turbo: false };
-    const r = REGLAGES.conduite, F = this.fiche, piste = Piste.situer(this.x, this.z, this.indice);
-    this.indice = piste.i; this.piste = piste;
-    const des = Terrain.desert(this.x, this.z), hors = piste.distance > 20 || Math.abs(piste.d) > Terrain.BORD + 0.4;
-    this.surface = !hors ? "asphalte" : des > 0.5 ? "sable" : "herbe"; this.humide = hors ? 0 : 1 - des;
-    const mu = r.adherence * F.adherence * (hors ? (des > 0.5 ? 0.56 : 0.60) : 1 - 0.07 * this.humide);
+    const r = REGLAGES.conduite, F = this.fiche; this.situer(); const route = this.route; // piste : position sur le parcours de course ; route : position sur la route la plus proche
+    const nord = this.z < -760, des = Terrain.desert(this.x, this.z), nei = nord ? Terrain.neige(this.x, this.z) : 0, vil = nord && Terrain.ville(this.x, this.z) > .5, glace = nord && this.z > -1010 && this.y < Terrain.GLACE + .5;
+    const hors = !(vil && route.bord < 2.6) && !Terrain.surPont(route.r, route.s) && (route.distance > 20 || route.bord > 1.3);
+    this.surface = glace ? "glace" : hors && nei > .5 ? "neige" : !hors ? "asphalte" : des > 0.5 ? "sable" : "herbe"; this.humide = hors ? 0 : (1 - des) * (1 - nei) * (vil ? .3 : 1); this.enneige = nei;
+    // La neige et le verglas réduisent l'adhérence ; ailleurs, elle est exactement celle d'origine.
+    const plaque = nei > .3 && !hors ? Terrain.verglas(this.x, this.z) : 0;
+    const mu = r.adherence * F.adherence * (glace ? r.adherenceGlace : (hors ? (des > 0.5 ? 0.56 : 0.60) : 1 - 0.07 * this.humide) * (1 - r.perteNeige * nei * (hors ? .5 : 1)) * (1 - r.perteVerglas * plaque)); this.plaque = glace ? 1 : plaque;
 
     let sx = Math.sin(this.cap), cx = Math.cos(this.cap), vl = this.vx * sx + this.vz * cx, vt = -this.vx * cx + this.vz * sx;
     const avant = vl;
@@ -37,7 +41,7 @@ class Voiture {
       if (c.gaz > 0) a += (vl < -0.5 ? r.freinage : r.acceleration * F.acceleration * Math.max(0, 1 - k * k * k) * Math.min(1, 1.25 - 0.45 * k)) * c.gaz * (hors ? 0.8 : 1);
       if (this.turbo) a += r.turboAcceleration * Math.max(0, 1 - k * k);
       if (c.frein > 0) a -= vl > 0.6 ? r.freinage * (mu / r.adherence) * c.frein : vl > -r.marcheArriere ? 7 * c.frein : 0;
-      const oppose = 0.35 + (hors ? 1.6 + Math.abs(vl) * (des > 0.5 ? 0.125 : 0.095) : 0) + (k > 1 ? (k - 1) * 40 : 0) + (c.gaz || c.frein ? 0 : 1.6) + (c.main ? 11 * mu / 1.5 : 0);
+      const oppose = 0.35 + (hors && !glace ? 1.6 + Math.abs(vl) * (des > 0.5 ? 0.125 : 0.095) : 0) + (k > 1 ? (k - 1) * 40 : 0) + (c.gaz || c.frein ? 0 : 1.6) + (c.main ? 11 * mu / 1.5 : 0);
       a -= Math.sin(this.tangage) * r.gravite * 0.7;
       vl += a * dt; const o = oppose * dt; vl = Math.abs(vl) <= o && !c.gaz && !c.frein ? 0 : vl - Math.sign(vl) * Math.min(Math.abs(vl), o);
 
@@ -60,10 +64,10 @@ class Voiture {
     this.frein = c.frein > 0 && avant > -0.5 || c.main;
 
     // Limite de la carte
-    const L = REGLAGES.monde.demi - 14; for (const [p, v] of [["x", "vx"], ["z", "vz"]]) if (Math.abs(this[p]) > L) { this[p] = Math.sign(this[p]) * L; this[v] *= -0.3; }
+    const L = REGLAGES.monde.demi - 14; for (const [p, v, a, b] of [["x", "vx", -L, L], ["z", "vz", Terrain.Z0 + 14, L]]) if (this[p] < a || this[p] > b) { this[p] = borner(this[p], a, b); this[v] *= -0.3; }
 
     // Hauteur : on mesure le sol sous les quatre roues.
-    const h = (a, b) => Terrain.sol(this.x + sx * a - cx * b, this.z + cx * a + sx * b, this.indice);
+    const h = (a, b) => Terrain.sol(this.x + sx * a - cx * b, this.z + cx * a + sx * b, this.y);
     const vg = h(1.3, -.8), vd = h(1.3, .8), rg = h(-1.24, -.8), rd = h(-1.24, .8), sol = (vg + vd + rg + rd) / 4;
     const pente = borner((sol - this.solAvant) / dt, -30, 30); this.solAvant = sol;
     this.vy -= r.gravite * 1.5 * dt; this.y += this.vy * dt;
@@ -104,13 +108,23 @@ class Voiture {
   obstacles() {
     const s = Math.sin(this.cap), c = Math.cos(this.cap);
     Vegetation.obstacles(this.x, this.z, o => {
+      if (o.boite) { this.heurterBoite(o); return; } if (o.y !== undefined && this.y < o.y - 6) return;
       if (o.tombe) return; const dx = o.x - this.x, dz = o.z - this.z, av = dx * s + dz * c, co = dx * c - dz * s; // position de l'obstacle vue de la voiture (co : vers la gauche)
       const pa = borner(av, -Voiture.L, Voiture.L), pc = borner(co, -Voiture.l, Voiture.l); let ea = pa - av, ec = pc - co, d = Math.hypot(ea, ec); if (d >= o.r) return;
       let prof = o.r - d; if (d < 1e-4) { const xa = Voiture.L - Math.abs(av), xc = Voiture.l - Math.abs(co); if (xa < xc) { ea = -Math.sign(av) || 1; ec = 0; prof = xa + o.r; } else { ea = 0; ec = -Math.sign(co) || 1; prof = xc + o.r; } d = 1; }
       ea /= d; ec /= d; const nx = ea * s + ec * c, nz = ea * c - ec * s, px = this.x + pa * s + pc * c, pz = this.z + pa * c - pc * s, avant = Math.hypot(this.vx, this.vz);
-      const j = this.impulsion(px, pz, nx, nz, null, o.masse); if (!(o.masse < 1e6 && j > 0.6)) { this.x += nx * prof; this.z += nz * prof; }
-      if (j > 0.8) { this.impacts.push({ x: px, z: pz, nx, nz, force: j, objet: o }); if (o.masse && j > 0.6) Vegetation.renverser(o, -nx, -nz, avant); else if (o.h > 0) Vegetation.secouer(o, -nx, -nz, j); }
+      const j = this.impulsion(px, pz, nx, nz, null, o.masse), cede = o.masse && (j > 0.6 || (o.masse < 100 && avant > 1.2)); if (!cede) { this.x += nx * prof; this.z += nz * prof; }
+      if (j > 0.8 || cede) { this.impacts.push({ x: px, z: pz, nx, nz, force: j, objet: o }); if (cede) Vegetation.renverser(o, -nx, -nz, avant); else if (o.h > 0) Vegetation.secouer(o, -nx, -nz, j); }
     });
+  }
+  // Mur, bâtiment ou voiture garée : rectangle fixe. Pour un mur continu, on repousse toujours perpendiculairement :
+  // la voiture glisse le long au lieu d'accrocher les raccords.
+  heurterBoite(o) {
+    if (o.y !== undefined && Math.abs(this.y - o.y) > 3.5) return; const dx = this.x - o.x, dz = this.z - o.z, R = Voiture.L + .3; if (dx * dx + dz * dz > (Math.hypot(o.L, o.l) + R) ** 2) return;
+    const sa = Math.sin(this.cap), ca = Math.cos(this.cap), sb = Math.sin(o.cap), cb = Math.cos(o.cap), c = Math.abs(sa * sb + ca * cb), s = Math.abs(ca * sb - sa * cb); let prof = 1e9, nx = 0, nz = 0;
+    for (const [x, z, e, mien] of [[sb, cb, o.L + Voiture.L * c + Voiture.l * s, 1], [cb, -sb, o.l + Voiture.L * s + Voiture.l * c, 2], [sa, ca, Voiture.L + o.L * c + o.l * s, 0], [ca, -sa, Voiture.l + o.L * s + o.l * c, 0]]) { const d = dx * x + dz * z, p = e - Math.abs(d); if (p <= 0) return; if (o.mur ? mien === 2 : p < prof) { prof = p; const k = d < 0 ? -1 : 1; nx = x * k; nz = z * k; } }
+    const co = Voiture.coins(this).map(p => ({ p, d: p[0] * nx + p[1] * nz })).sort((a, b) => a.d - b.d), plat = co[1].d - co[0].d < .06, px = plat ? (co[0].p[0] + co[1].p[0]) / 2 : co[0].p[0], pz = plat ? (co[0].p[1] + co[1].p[1]) / 2 : co[0].p[1];
+    const j = this.impulsion(px, pz, nx, nz, null, Infinity, o.mur ? .18 : .4); this.x += nx * prof; this.z += nz * prof; if (j > .8) this.impacts.push({ x: px, z: pz, nx, nz, force: j, objet: o });
   }
   static coins(v) { const s = Math.sin(v.cap), c = Math.cos(v.cap); return [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([a, b]) => [v.x + s * Voiture.L * a + c * Voiture.l * b, v.z + c * Voiture.L * a - s * Voiture.l * b]); }
   static heurter(a, b) { // choc entre deux voitures : échange de quantité de mouvement
@@ -130,16 +144,17 @@ class Voiture {
 // Suivi de la course : la carte est ouverte, donc on vérifie le passage aux points de contrôle.
 class Suivi {
   constructor() { this.tour = 0; this.prochain = 0; this.avant = null; this.temps = []; this.depart = 0; this.fini = null; }
-  static get pas() { return Piste.longueur / REGLAGES.piste.controles; }
+  static get pas() { return Piste.longueur / Suivi.n; }
+  static get n() { return Math.max(REGLAGES.piste.controles, Math.round(Piste.longueur / 218)); } // un point de contrôle tous les 218 m
   mettreAJour(v, chrono, tours) {
-    const p = v.piste; if (!p) return; const n = REGLAGES.piste.controles, e = Piste.ecart(p.s, this.prochain * Suivi.pas);
+    const p = v.piste; if (!p) return; const n = Suivi.n, e = Piste.ecart(p.s, this.prochain * Suivi.pas);
     if (this.avant !== null && this.avant < 0 && e >= 0 && e < 40 && p.distance < 40) {
       if (this.prochain === 0) { if (this.tour > 0) this.temps.push(chrono - this.depart); this.depart = chrono; this.tour++; if (tours && this.tour > tours && this.fini === null) this.fini = chrono; }
       this.prochain = (this.prochain + 1) % n; this.avant = Piste.ecart(p.s, this.prochain * Suivi.pas); this.manque = false;
     } else { this.avant = e; this.manque = e > 15 && e < Piste.longueur / 3; }
   }
   progression(v) { // distance totale parcourue dans l'ordre, pour le classement
-    const n = REGLAGES.piste.controles, d = (this.prochain - 1 + n) % n;
+    const n = Suivi.n, d = (this.prochain - 1 + n) % n;
     return (this.tour - 1) * Piste.longueur + d * Suivi.pas + (v.piste ? borner(Piste.ecart(v.piste.s, d * Suivi.pas), -60, Suivi.pas) : 0);
   }
   retour(v) { // où remettre la voiture : au plus près, sans dépasser le prochain point de contrôle

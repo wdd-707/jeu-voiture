@@ -6,11 +6,15 @@ Jeu de course en monde ouvert, en 3D, jouable dans le navigateur : contre l'ordi
 
 ## Le jeu
 
-- Une carte de 1,5 km de côté : désert, forêt, collines et volcan enneigé. On peut quitter la route quand on veut.
-- Un circuit en boucle de 3,5 km, avec départ, tours, chronos et classement.
+- Une carte de 1,5 km sur 3 km : désert, forêt sous la pluie, gorge et rivière gelée, montagne enneigée et petite ville. On peut quitter la route quand on veut.
+- Trois parcours en boucle, avec départ, tours, chronos et classement :
+  - **Origine** (3,5 km) : désert et forêt ;
+  - **Neiges** (4 km) : la ville, le tour du mont enneigé et les rives de la gorge ;
+  - **Grand tour** (6,7 km) : toute la carte, par le Pont des Gorges, la neige et la ville.
 - Jusqu'à 4 adversaires contrôlés par l'ordinateur, sur 3 niveaux.
 - Jusqu'à 5 voitures dans une partie entre amis, par un simple lien.
-- Une météo par région : soleil bas dans le désert, pluie, nuages et brume en forêt.
+- Une météo par région : soleil bas dans le désert, pluie et brume en forêt, neige et bourrasques dans le nord, éclaircie sur la ville.
+- Une adhérence par sol : la route enneigée, le verglas et la rivière gelée glissent plus que l'asphalte.
 - 3 voitures originales, 8 couleurs, et un turbo qui se vide et se recharge.
 
 ## Commandes
@@ -56,6 +60,9 @@ Les navigateurs se connectent directement entre eux (WebRTC). Le serveur public 
 | Carrosserie courbe, vernis, phares | `js/modele-voiture.js` |
 | Poussière, embruns, pluie et impacts au sol | `js/effets.js` |
 | Occlusion ambiante, flou de vitesse, halo, tons ACES | `js/rendu.js` |
+| Pays enneigé : neige, glace, congères, verglas, neige soufflée | `js/terrain.js` |
+| Flocons, poudreuse, ornières dans la neige | `js/effets.js` |
+| Matières de construction (crépi, brique, pierre, tuiles, métal...) en une seule image à couches | `js/textures.js`, `js/bati.js` |
 | Forêt (rameaux dessinés feuille par feuille), herbe, rochers | `js/vegetation.js` |
 
 Quatre niveaux de qualité, avec les mêmes effets, plus ou moins fins. Le réglage « Netteté » fixe la résolution minimale ; le pourcentage utilisé est affiché en haut à droite.
@@ -69,7 +76,10 @@ Chaque voiture est un rectangle rigide de 1400 kg. Un choc est une impulsion app
 | Fichier | Rôle |
 |---|---|
 | `js/reglages.js` | Tous les nombres à ajuster : vitesse, adhérence, turbo, qualité |
-| `js/piste.js` | Tracé du circuit et trajectoire idéale |
+| `js/piste.js` | Réseau de routes, parcours de course et trajectoire idéale |
+| `js/bati.js` | Outil qui assemble murs, poutres et toits, et leur matériau |
+| `js/pont.js` | Le Pont des Gorges |
+| `js/ville.js` | Valbrume : bâtiments, trottoirs, mobilier, panneaux |
 | `js/voiture.js` | Physique et suivi des tours |
 | `js/ia.js` | Adversaires |
 | `js/reseau.js` | Parties entre amis |
@@ -81,6 +91,7 @@ Chaque voiture est un rectangle rigide de 1400 kg. Un choc est une impulsion app
 - [x] Monde, voitures, physique, turbo
 - [x] Courses contre l'ordinateur
 - [x] Parties entre amis
+- [x] Extension : pont, pays enneigé et ville
 - [ ] Une voiture qui apprend à conduire seule
 
 ## Licences

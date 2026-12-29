@@ -51,7 +51,7 @@ class Reseau {
 class VoitureDistante {
   constructor(modele, s, d) { const v = new Voiture(modele); v.placer(s, d); Object.assign(this, { x: v.x, y: v.y, z: v.z, cap: v.cap, tangage: 0, roulis: 0, vx: 0, vz: 0, braquage: 0, vitesse: 0, reserve: 1, indice: v.indice, surface: "asphalte", humide: 0, derapage: 0, auSol: true, choc: 0, inclinaison: 0, plongee: 0 }); this.tampon = []; this.decalage = null; this.tour = 0; this.avancee = -1e6; }
   static coder(id, v, suivi, temps) {
-    const a = (x, n = 100) => Math.round(x * n) / n, f = (v.frein ? 1 : 0) | (v.turbo ? 2 : 0) | (v.auSol ? 4 : 0) | (v.surface === "asphalte" ? 0 : v.surface === "sable" ? 8 : 16);
+    const a = (x, n = 100) => Math.round(x * n) / n, f = (v.frein ? 1 : 0) | (v.turbo ? 2 : 0) | (v.auSol ? 4 : 0) | (v.surface === "asphalte" ? 0 : v.surface === "sable" ? 8 : v.surface === "neige" ? 32 : v.surface === "glace" ? 64 : 16);
     return [id, a(temps, 1000), a(v.x), a(v.y), a(v.z), a(angleCourt(v.cap), 1000), a(v.tangage, 1000), a(v.roulis, 1000), a(v.vx), a(v.vz), a(v.braquage), f, a(v.derapage, 10), suivi ? suivi.tour : 0, a(suivi ? suivi.progression(v) : 0, 10)];
   }
   recevoir(e) {
@@ -64,7 +64,7 @@ class VoitureDistante {
     const capAv = this.cap; let x = M(2) + b[8] * plus, z = M(4) + b[9] * plus; const loin = Math.hypot(x - this.x, z - this.z) > 12, r = loin ? 1 : Math.min(1, dt * 22);
     this.x += this.vx * dt * (loin ? 0 : 1); this.z += this.vz * dt * (loin ? 0 : 1); this.x += (x - this.x) * r; this.z += (z - this.z) * r; this.y += (M(3) - this.y) * r;
     this.cap += angleCourt(a[5] + angleCourt(b[5] - a[5]) * k - this.cap) * r; this.tangage = M(6); this.roulis = M(7); this.vx = M(8); this.vz = M(9); this.braquage = M(10);
-    const f = b[11]; this.frein = !!(f & 1); this.turbo = !!(f & 2); this.auSol = !!(f & 4); this.surface = f & 8 ? "sable" : f & 16 ? "herbe" : "asphalte"; this.derapage = b[12]; this.tour = b[13]; this.avancee = b[14];
-    this.vitesse = this.vx * Math.sin(this.cap) + this.vz * Math.cos(this.cap); this.piste = Piste.situer(this.x, this.z, this.indice); this.indice = this.piste.i; this.humide = this.surface === "asphalte" ? 1 - Terrain.desert(this.x, this.z) : 0; this.rotation = dt > 0 ? melange(this.rotation || 0, borner(angleCourt(this.cap - capAv) / dt, -3, 3), .2) : 0; this.effort = Math.abs(this.rotation * this.vitesse) / 14.7; this.inclinaison = borner(this.rotation * this.vitesse * .0042, -.078, .078); this.plongee = 0;
+    const f = b[11]; this.frein = !!(f & 1); this.turbo = !!(f & 2); this.auSol = !!(f & 4); this.surface = f & 8 ? "sable" : f & 16 ? "herbe" : f & 32 ? "neige" : f & 64 ? "glace" : "asphalte"; this.derapage = b[12]; this.tour = b[13]; this.avancee = b[14];
+    this.vitesse = this.vx * Math.sin(this.cap) + this.vz * Math.cos(this.cap); this.piste = Piste.situer(this.x, this.z, this.indice); this.indice = this.piste.i; this.route = Routes.situer(this.x, this.z); this.enneige = this.z < -760 ? Terrain.neige(this.x, this.z) : 0; this.humide = this.surface === "asphalte" ? (1 - Terrain.desert(this.x, this.z)) * (1 - this.enneige) * (this.z < -760 && Terrain.ville(this.x, this.z) > .5 ? .3 : 1) : 0; this.rotation = dt > 0 ? melange(this.rotation || 0, borner(angleCourt(this.cap - capAv) / dt, -3, 3), .2) : 0; this.effort = Math.abs(this.rotation * this.vitesse) / 14.7; this.inclinaison = borner(this.rotation * this.vitesse * .0042, -.078, .078); this.plongee = 0;
   }
 }

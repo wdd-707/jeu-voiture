@@ -1,11 +1,12 @@
 // Tous les nombres à ajuster sont ici. Unités : mètres, secondes, radians.
 const REGLAGES = {
   nom: "Grand Virage",
-  version: 10, // affichée en haut à droite : permet de vérifier que le navigateur a bien la dernière
+  version: 11, // affichée en haut à droite : permet de vérifier que le navigateur a bien la dernière
   adresse: "https://wdd-707.github.io/jeu-voiture/", // utilisée pour les liens d'invitation
 
   monde: {
-    demi: 768,          // la carte fait 2 × 768 = 1536 m de côté
+    demi: 768,          // la carte d'origine fait 2 × 768 = 1536 m de côté
+    nord: 1536,         // longueur ajoutée au nord : gorge, montagne enneigée et ville
     maille: 4,          // un point de relief tous les 4 m
     soleil: [-0.62, 0.40, 0.68], // direction du soleil (soleil bas)
     graine: 7           // changer ce nombre donne un autre relief et d'autres arbres
@@ -22,6 +23,9 @@ const REGLAGES = {
     empattement: 2.5,
     braquageMax: 0.56,
     adherence: 1.5,         // sur asphalte sec
+    perteNeige: 0.20,       // part d'adhérence perdue sur une route enneigée
+    perteVerglas: 0.38,     // en plus, sur une plaque de verglas
+    adherenceGlace: 0.24,   // part d'adhérence qui reste sur la rivière gelée
     turboAcceleration: 11,
     turboVitesse: 17,       // m/s ajoutés à la vitesse maximale
     turboDuree: 3.6,        // secondes de turbo avec une réserve pleine

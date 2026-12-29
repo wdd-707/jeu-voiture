@@ -17,9 +17,9 @@ class Son {
     const lim = [0, 13, 23, 34, 46, 59, 90]; let r = 1; while (r < 6 && vit > lim[r]) r++; this.rapport = v.vitesse < -.5 ? "R" : r;
     const but = v.auSol ? .24 + .72 * borner((vit - lim[r - 1] * .55) / (lim[r] - lim[r - 1] * .55), 0, 1) : .95; this.regime += (but - this.regime) * .22; const f = 34 + this.regime * 118;
     for (const [o, k] of this.moteur.o) R(o.frequency, f * k, .03); R(this.moteur.f.frequency, 380 + this.regime * 1500 + gaz * 1500 + (v.turbo ? 1300 : 0)); R(this.moteur.g.gain, en ? .13 + gaz * .15 : 0);
-    R(this.vent.g.gain, en ? Math.min(.30, (vit / 75) ** 2 * .30) : 0); R(this.vent.k.frequency, 380 + vit * 11); const as = v.surface === "asphalte";
+    const hiver = HIVER.value.r * (.035 + .15 * HIVER.value.g); R(this.vent.g.gain, en ? Math.min(.30, (vit / 75) ** 2 * .30 + hiver) : hiver * .5); R(this.vent.k.frequency, 380 + vit * 11); const as = v.surface === "asphalte";
     R(this.averse.g.gain, METEO.value * (en ? .075 : .04), .4);
-    R(this.pneus.g.gain, en && as ? borner(Math.max((v.derapage - .9) * .10, ((v.effort || 0) - .82) * .5 * Math.min(1, vit / 18)), 0, .26) * (1 - .5 * v.humide) : 0); R(this.pneus.k.frequency, 850 + Math.min(500, v.derapage * 60)); R(this.terre.g.gain, en && v.auSol ? (as ? .05 + v.humide * .10 : .55) * Math.min(1, vit / 28) : 0); R(this.turbo.g.gain, en && v.turbo ? .24 : 0, .09);
+    R(this.pneus.g.gain, en && as ? borner(Math.max((v.derapage - .9) * .10, ((v.effort || 0) - .82) * .5 * Math.min(1, vit / 18)), 0, .26) * (1 - .5 * v.humide) : 0); R(this.pneus.k.frequency, 850 + Math.min(500, v.derapage * 60)); R(this.terre.g.gain, en && v.auSol ? (as ? .05 + v.humide * .10 + (v.enneige || 0) * .14 : v.surface === "neige" ? .38 : v.surface === "glace" ? .16 : .55) * Math.min(1, vit / 28) : 0); R(this.turbo.g.gain, en && v.turbo ? .24 : 0, .09);
     this.moteurBas = v.etourdi || 0;
     if (en && v.choc > .12 && !(this.dernier > t - .2)) { this.fracas(v.choc); this.dernier = t; const s = this.c.createBufferSource(), k = this.c.createBiquadFilter(), g = this.c.createGain(); s.buffer = this.bruit; k.type = "lowpass"; k.frequency.value = 500 + v.choc * 1200; g.gain.setValueAtTime(v.choc * .95, t); g.gain.exponentialRampToValueAtTime(.001, t + .32); s.connect(k).connect(g).connect(this.sortie); s.start(t, Math.random()); s.stop(t + .35); }
   }

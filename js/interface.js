@@ -15,16 +15,19 @@ const Interface = (() => {
   function volet(id) { for (const v of document.querySelectorAll("#menu > nav, #menu > .volet")) v.hidden = v.id !== id; $("menu").hidden = false; const h = $("menu").querySelector("h1"); h.hidden = id !== "accueil"; }
 
   // Mini-carte, deux modes : « tourne » (ta voiture reste au centre, pointée vers le haut) ou « fixe » (toute la piste, immobile).
-  let trace = null, depart = null, modeCarte = "tourne"; const E = 360 / 1280, VUE = 330; // VUE : mètres visibles autour de la voiture en mode « tourne »
-  function dessinerFond() { // le tracé est préparé une fois, en mètres : il reste net à toutes les échelles
-    trace = new Path2D(); for (let i = 0; i <= Piste.N; i += 2) { const j = i % Piste.N; trace.lineTo(-Piste.x[j], -Piste.z[j]); } trace.closePath();
+  let trace = null, routes = null, depart = null, cadre = null, modeCarte = "tourne"; const VUE = 330; // VUE : mètres visibles autour de la voiture en mode « tourne »
+  const ligne = (t, c = new Path2D()) => { for (let i = 0; i < t.N; i += 2) c[i ? "lineTo" : "moveTo"](-t.x[i], -t.z[i]); if (t.ferme) c.closePath(); else c.lineTo(-t.x[t.N - 1], -t.z[t.N - 1]); return c; };
+  function dessinerFond(libre) { // les tracés sont préparés une fois par partie, en mètres : ils restent nets à toutes les échelles
+    routes = new Path2D(); for (const r of Routes.liste) routes.addPath(ligne(r.t)); trace = libre ? null : ligne(Piste);
     const p = Piste.point(0, -24), q = Piste.point(0, 24); depart = new Path2D(); depart.moveTo(-p.x, -p.z); depart.lineTo(-q.x, -q.z);
+    const L = libre ? Routes.liste.map(r => r.t) : [Piste], b = [1e9, -1e9, 1e9, -1e9]; for (const t of L) for (let i = 0; i < t.N; i++) { b[0] = Math.min(b[0], t.x[i]); b[1] = Math.max(b[1], t.x[i]); b[2] = Math.min(b[2], t.z[i]); b[3] = Math.max(b[3], t.z[i]); }
+    cadre = { x: (b[0] + b[1]) / 2, z: (b[2] + b[3]) / 2, k: 316 / Math.max(b[1] - b[0], b[3] - b[2]) };
   }
   function carte(voitures) {
-    const g = $("carte").getContext("2d"), moi = voitures.find(p => p.moi), tourne = modeCarte === "tourne" && moi, k = tourne ? 176 / VUE : E, cx = 180, cy = tourne ? 222 : 180, cap = tourne ? moi.v.cap : 0, ox = tourne ? moi.v.x : 0, oz = tourne ? moi.v.z : 0, c = Math.cos(cap), s = Math.sin(cap);
+    const g = $("carte").getContext("2d"), moi = voitures.find(p => p.moi), tourne = modeCarte === "tourne" && moi, k = tourne ? 176 / VUE : cadre.k, cx = 180, cy = tourne ? 222 : 180, cap = tourne ? moi.v.cap : 0, ox = tourne ? moi.v.x : cadre.x, oz = tourne ? moi.v.z : cadre.z, c = Math.cos(cap), s = Math.sin(cap);
     g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, 360, 360); g.save(); g.lineJoin = "round";
     if (tourne) { g.beginPath(); g.arc(180, 180, 176, 0, 7); g.fillStyle = "#0d1413a8"; g.fill(); g.clip(); }
-    g.save(); g.translate(cx, cy); g.rotate(cap); g.scale(k, k); g.translate(ox, oz); g.strokeStyle = "#0009"; g.lineWidth = 15 / k; g.stroke(trace); g.strokeStyle = "#f2ead8"; g.lineWidth = (tourne ? 9 : 7) / k; g.stroke(trace); g.strokeStyle = "#c22a12"; g.lineWidth = 6 / k; g.stroke(depart); g.restore();
+    g.save(); g.translate(cx, cy); g.rotate(cap); g.scale(k, k); g.translate(ox, oz); g.strokeStyle = "#0009"; g.lineWidth = (tourne ? 15 : 13) / k; g.stroke(trace || routes); g.strokeStyle = trace ? "#a9b0a6b0" : "#f2ead8"; g.lineWidth = (tourne ? trace ? 5 : 8 : trace ? 3 : 5.5) / k; g.stroke(routes); if (trace) { g.strokeStyle = "#f2ead8"; g.lineWidth = (tourne ? 9 : 7) / k; g.stroke(trace); g.strokeStyle = "#c22a12"; g.lineWidth = 6 / k; g.stroke(depart); } g.restore();
     for (const p of [...voitures].sort((a, b) => a.moi - b.moi)) {
       const X = (ox - p.v.x) * k, Z = (oz - p.v.z) * k; let x = cx + X * c - Z * s, y = cy + X * s + Z * c;
       if (tourne && !p.moi) { const d = Math.hypot(x - 180, y - 180); if (d > 160) { x = 180 + (x - 180) * 160 / d; y = 180 + (y - 180) * 160 / d; } } // trop loin : affichée sur le bord, dans sa direction

@@ -18,13 +18,14 @@
 
   const tex = await etape("Fabrication des matières", 8, () => Textures.fabriquer(rendu.r, nomQ === "bas" ? 512 : 1024, { bas: 2, moyen: 4 }[nomQ] || 8));
   await etape("Relief et tracé de la route", 22, () => { Terrain.construire(); Terrain.lireTaches(tex.pixels); });
-  const plantes = await etape("Plantation de la forêt", 38, () => Vegetation.placer());
-  const ciel = await etape("Ciel et nuages", 50, () => Atmosphere.creer(rendu.r, scene));
+  const plantes = await etape("Plantation de la forêt", 38, () => { const l = Vegetation.placer(); Ville.dessinerAtlas(); Ville.placer(); return l; });
+  const ciel = await etape("Ciel et nuages", 50, () => Atmosphere.creer(rendu.r, scene, q.msaa > 0));
   ciel.soleil.shadow.mapSize.set(q.ombre, q.ombre);
   await etape("Construction du paysage", 60, () => { Terrain.creerMasque(plantes.filter(o => o.h > 0)); scene.add(Terrain.maillageTerrain(Terrain.materiauSol(tex, q.details))); scene.add(Terrain.maillageRoute(Terrain.materiauRoute(tex, q.details, rendu.reflet))); if (q.reflet) scene.add(Terrain.maillageReflet()); });
   await etape("Arbres, rochers et herbe", 72, () => { Vegetation.creer(rendu.r, scene, tex, q); Decor.creer(scene); });
-  const effets = new Effets(scene, tex, q), son = new Son(), avance = true; Interface.dessinerFond();
-  await etape("Lumière et reflets", 84, () => { for (const s of [18, 1755]) { const p = Piste.point(s), l = new THREE.Vector3(p.x, p.y + 1.6, p.z); camera.position.copy(l); Vegetation.suivre(camera, 0); ciel.suivre(p.x, p.y, p.z); scene.updateMatrixWorld(true); ciel.photographier(l); } });
+  await etape("Le pont et la ville", 78, () => { Bati.preparer(tex); const m = Bati.materiau(tex, q.details, Ville.dessinerAtlas()); Ville.creer(scene, m); Pont.creer(scene, m); });
+  const effets = new Effets(scene, tex, q), son = new Son(), avance = true;
+  await etape("Lumière et reflets", 84, () => { for (const [t, s, m, h] of [[Routes.circuit, 18, 0, 0], [Routes.circuit, 1755, 1, 0], [Routes.nord, Routes.nord.situer(-440, -1925, -1).s, 0, 1]]) { const p = t.point(s), l = new THREE.Vector3(p.x, p.y + 1.6, p.z); camera.position.copy(l); Vegetation.suivre(camera, 0); ciel.suivre(p.x, p.y, p.z); scene.updateMatrixWorld(true); ciel.photographier(l, m, h); } });
 
   // ---------- État de la partie ----------
   let etat = "menu", mode = "menu", tours = 2, chrono = 0, participants = [], moi = null, config = null, enPause = false, camMode = 0, manuel = false, temps = 0, secousse = 0, rotationMenu = 0, tFini = 0;
@@ -35,20 +36,26 @@
   function ajouter(d, n) { // d : { id, nom, modele, couleur, type: "moi" | "ia" | "distant" }
     const [s, l] = grille(n), v = d.type === "distant" ? new VoitureDistante(d.modele, s, l) : new Voiture(d.modele); if (v.placer) v.placer(s, l);
     const p = { ...d, v, moi: d.type === "moi", suivi: new Suivi(), vue: ModeleVoiture.creer(d.modele, d.couleur, avance && d.type === "moi"), avant: { x: v.x, y: v.y, z: v.z, cap: v.cap }, fini: null };
-    if (d.type === "ia") p.pilote = new Pilote(v, d.niveau, n); if (p.moi) moi = p; scene.add(p.vue.groupe); participants.push(p); v.piste = Piste.situer(v.x, v.z, v.indice); return p;
+    if (d.type === "ia") p.pilote = new Pilote(v, d.niveau, n); if (p.moi) moi = p; scene.add(p.vue.groupe); participants.push(p); v.piste = Piste.situer(v.x, v.z, v.indice); v.route = Routes.situer(v.x, v.z); return p;
   }
-  function demarrer(c) { // c : { mode: "course" | "libre", tours, voitures }
-    config = c; vider(); mode = c.mode; tours = c.tours; c.voitures.forEach((d, n) => ajouter(d, n)); chrono = 0; tFini = 0; etat = mode === "libre" ? "course" : "compte"; compte = 4.2; dernierBip = 9;
+  // Points de départ de la balade : [route, distance]
+  const DEPARTS = { desert: () => [Routes.circuit, 60], foret: () => [Routes.circuit, 1840], pont: () => [Routes.nord, Terrain.PONT.s0 - 90], neige: () => [Routes.nord, Routes.nord.situer(-505, -1705, -1).s], ville: () => [Routes.nord, Routes.nord.situer(440, -1352, -1).s] };
+  let lieu = null;
+  function demarrer(c) { // c : { mode: "course" | "libre", parcours, depart, tours, voitures }
+    config = c; vider(); mode = c.mode; Piste.choisir(c.parcours); Interface.dessinerFond(c.mode === "libre"); lieu = null; tours = c.tours; c.voitures.forEach((d, n) => ajouter(d, n)); if (mode === "libre" && DEPARTS[c.depart]) { const [t, s] = DEPARTS[c.depart](); participants.forEach((p, n) => { if (!p.v.placer) return; p.v.placer(s - grille(n)[0] * -1 * (n ? 1 : 0), grille(n)[1] * (n ? 1 : .9), t); Object.assign(p.avant, { x: p.v.x, y: p.v.y, z: p.v.z, cap: p.v.cap }); }); } chrono = 0; tFini = 0; etat = mode === "libre" ? "course" : "compte"; compte = 4.2; dernierBip = 9;
     $("menu").hidden = true; $("pause").hidden = true; $("tableau").hidden = false; $("boutons").hidden = false; $("place").hidden = $("classement").hidden = mode === "libre"; $("chronos").hidden = false; enPause = false; Commandes.enJeu = true; Commandes.toutRelacher(); document.activeElement && document.activeElement.blur(); placerCamera(1); rendu.coupe = true; $("compte").textContent = "";
     if (mode === "libre") message("La carte est à toi : quitte la route quand tu veux", 4);
   }
   let compte = 0, dernierBip = 9;
   function menu(v = "accueil") {
-    etat = "menu"; mode = "menu"; vider(); ajouter({ id: 0, ...profil, type: "moi" }, 0); moi.v.placer(26, 1.2); $("tableau").hidden = $("boutons").hidden = $("pause").hidden = true; Commandes.enJeu = false; enPause = false; $("compte").textContent = ""; message(""); volet(v); placerCamera(1); rendu.coupe = true;
+    etat = "menu"; mode = "menu"; vider(); Piste.choisir("origine"); ajouter({ id: 0, ...profil, type: "moi" }, 0); moi.v.placer(26, 1.2); $("tableau").hidden = $("boutons").hidden = $("pause").hidden = true; Commandes.enJeu = false; enPause = false; $("compte").textContent = ""; message(""); volet(v); placerCamera(1); rendu.coupe = true;
   }
 
   // ---------- Menus ----------
   const nIA = choix("nbIA", [0, 1, 2, 3, 4].map(n => [n, n]), stock.lire("ia", 4), v => stock.ecrire("ia", v)), nTours = choix("nbTours", [1, 2, 3, 5].map(n => [n, n]), REGLAGES.course.tours), niveau = choix("niveau", [[.84, "Facile"], [.93, "Moyen"], [1.01, "Difficile"]], stock.lire("niveau", .93), v => stock.ecrire("niveau", v));
+  const PARCOURS = Object.entries(Piste.parcours).map(([k, p]) => [k, p.nom]), notes = { origine: "3,5 km : désert et forêt.", neiges: "4 km : ville, montagne enneigée et rives de la gorge.", tour: "6,7 km : toute la carte, par le pont, la neige et la ville." }, noter = v => { for (const id of ["noteParcours", "noteParcoursAmis"]) $(id).textContent = notes[v]; };
+  const parcours = choix("parcours", PARCOURS, stock.lire("parcours", "tour"), v => { stock.ecrire("parcours", v); noter(v); parcoursAmis.valeur = v; }), parcoursAmis = choix("parcoursAmis", PARCOURS, parcours.valeur, noter); noter(parcours.valeur);
+  const depart = choix("depart", [["desert", "Désert"], ["foret", "Forêt"], ["pont", "Pont"], ["neige", "Neige"], ["ville", "Ville"]], stock.lire("depart", "pont"), v => stock.ecrire("depart", v));
   const nIAamis = choix("nbIAamis", [0, 1, 2, 3].map(n => [n, n]), 0, () => majSalon()), nToursAmis = choix("nbToursAmis", [1, 2, 3, 5].map(n => [n, n]), 2);
   choix("qualite", [["auto", "Auto"], ["bas", "Bas"], ["moyen", "Moyen"], ["eleve", "Élevé"], ["ultra", "Ultra"]], voulue, v => { stock.ecrire("qualite2", v); if (!reseau.pair) location.href = location.pathname + (location.protocol === "file:" ? "" : location.search.replace(/[?&]qualite=\w+/, "")); });
   const nettete = stock.lire("nettete", "auto"); rendu.regler(nettete); choix("nettete", [["fluide", "Fluidité"], ["auto", "Auto"], ["max", "Maximum"]], nettete, v => { stock.ecrire("nettete", v); rendu.regler(v); });
@@ -57,8 +64,8 @@
   $("noteQualite").textContent = `Niveau utilisé : ${{ bas: "bas", moyen: "moyen", eleve: "élevé", ultra: "ultra" }[nomQ]}. Tous les niveaux ont les mêmes effets, plus ou moins fins. Changer recharge la page. La résolution s'adapte toute seule pour rester fluide.`;
   const prises = () => reseau.pair ? gens.map(g => g.couleur) : [profil.couleur];
   const ia = (n, base = 10) => Array.from({ length: n }, (_, i) => ({ id: base + i, nom: NOMS_IA[i], modele: (profil.modele + i + 1) % 3, couleur: [1, 7, 5, 4, 6, 3, 2, 0].filter(c => !prises().includes(c))[i], type: "ia", niveau: niveau.valeur * (1 - i * .012) }));
-  const solo = () => demarrer({ mode: "course", tours: nTours.valeur, voitures: [...ia(nIA.valeur), { id: 0, ...profil, type: "moi" }] });
-  const balade = () => demarrer({ mode: "libre", tours: 0, voitures: [{ id: 0, ...profil, type: "moi" }] });
+  const solo = () => demarrer({ mode: "course", parcours: parcours.valeur, tours: nTours.valeur, voitures: [...ia(nIA.valeur), { id: 0, ...profil, type: "moi" }] });
+  const balade = () => demarrer({ mode: "libre", depart: depart.valeur, tours: 0, voitures: [{ id: 0, ...profil, type: "moi" }] });
   $("partir").onclick = () => { son.demarrer(); solo(); }; $("balade").onclick = () => { son.demarrer(); balade(); };
   document.querySelectorAll("[data-aller]").forEach(b => b.onclick = () => { volet(b.dataset.aller); if (b.dataset.aller === "garage") garage(); }); document.querySelectorAll(".retour").forEach(b => b.onclick = () => volet("accueil"));
 
@@ -80,7 +87,7 @@
       if (reseau.hote) { if (m.t === "fini") { noterArrivee(de, m.temps); reseau.diffuser({ t: "fini", id: de, temps: m.temps }, de); } return; }
       if (m.t === "plein") { reseau.fermer(); echec("Cette partie est déjà complète."); }
       else if (m.t === "salon") { reseau.id = m.toi; gens = m.gens.map(fiche); enCours = m.enCours; $("codeSalon").textContent = reseau.code; if (m.retour || etat === "menu") { if (etat !== "menu") menu("salon"); salon(false); } }
-      else if (m.t === "depart") { enCours = true; demarrer({ mode: m.mode, tours: m.tours, voitures: m.voitures.map(v => ({ ...fiche(v), type: v.id === reseau.id ? "moi" : "distant" })) }); }
+      else if (m.t === "depart") { enCours = true; demarrer({ mode: m.mode, parcours: m.parcours, depart: m.depart, tours: m.tours, voitures: m.voitures.map(v => ({ ...fiche(v), type: v.id === reseau.id ? "moi" : "distant" })) }); }
       else if (m.t === "ajout" && etat !== "menu") ajouter({ ...fiche(m.j), type: "distant" }, participants.length % 5);
       else if (m.t === "parti") { partir(m.id, gens.find(g => g.id === m.id)); gens = gens.filter(g => g.id !== m.id); }
       else if (m.t === "fini") noterArrivee(m.id, m.temps);
@@ -96,8 +103,8 @@
   function majSalon() { const n = Math.min(nIAamis.valeur, REGLAGES.course.maxVoitures - gens.length); Interface.joueurs([...gens, ...(reseau.hote ? ia(Math.max(0, n)) : [])]); if (reseau.hote) for (const g of gens) if (g.id) reseau.envoyer({ t: "salon", gens, toi: g.id, enCours }, g.id); }
   let departAmis;
   function envoyerDepart(id) { const m = { ...departAmis, voitures: participants.map(p => ({ ...fiche(p) })) }; id === undefined ? reseau.diffuser(m) : reseau.envoyer(m, id); }
-  function lancer(modeA) { son.demarrer(); enCours = true; const n = modeA === "libre" ? 0 : Math.max(0, Math.min(nIAamis.valeur, REGLAGES.course.maxVoitures - gens.length)); departAmis = { t: "depart", mode: modeA, tours: nToursAmis.valeur };
-    demarrer({ mode: modeA, tours: nToursAmis.valeur, voitures: [...ia(n), ...gens.map(g => ({ ...g, type: g.id === 0 ? "moi" : "distant" }))] }); envoyerDepart(); }
+  function lancer(modeA) { son.demarrer(); enCours = true; const n = modeA === "libre" ? 0 : Math.max(0, Math.min(nIAamis.valeur, REGLAGES.course.maxVoitures - gens.length)); departAmis = { t: "depart", mode: modeA, parcours: parcoursAmis.valeur, depart: depart.valeur, tours: nToursAmis.valeur };
+    demarrer({ mode: modeA, parcours: parcoursAmis.valeur, depart: depart.valeur, tours: nToursAmis.valeur, voitures: [...ia(n), ...gens.map(g => ({ ...g, type: g.id === 0 ? "moi" : "distant" }))] }); envoyerDepart(); }
   $("lancer").onclick = () => lancer("course"); $("lancerBalade").onclick = () => lancer("libre");
   const lireNom = () => { profil.nom = $("nom").value.trim().slice(0, 14) || "Pilote"; stock.ecrire("profil", profil); }; $("nom").value = profil.nom; $("nom").onchange = lireNom;
   $("creer").onclick = () => { son.demarrer(); lireNom(); boutonsAmis(true); enCours = false; reseau.creer(); };
@@ -115,7 +122,7 @@
   $("recommencer").onclick = () => { if (reseau.pair) { enCours = false; menu("salon"); for (const g of gens) if (g.id) reseau.envoyer({ t: "salon", gens, toi: g.id, enCours, retour: true }, g.id); salon(true); } else demarrer(config); };
   for (const k of ["Escape", "KeyP"]) Commandes.quand(k, () => { if (etat !== "menu") pause(!enPause); });
   Commandes.quand("KeyC", () => { camMode = (camMode + 1) % 4; rendu.coupe = true; }); Commandes.quand("KeyM", () => message(son.basculer() ? "Son activé" : "Son coupé", 1.2));
-  Commandes.quand("KeyR", () => { if (etat === "course" && moi && !enPause) { const s = mode === "libre" ? moi.v.piste.s : moi.suivi.retour(moi.v); moi.v.placer(s, 0); moi.suivi.avant = null; Object.assign(moi.avant, { x: moi.v.x, y: moi.v.y, z: moi.v.z, cap: moi.v.cap }); rendu.coupe = true; } });
+  Commandes.quand("KeyR", () => { if (etat === "course" && moi && !enPause) { if (mode === "libre") { const q = Routes.liste.map(r => ({ t: r.t, ...r.t.situer(moi.v.x, moi.v.z, -1) })).sort((a, b) => a.distance - b.distance)[0]; moi.v.placer(q.s, 0, q.t); } else moi.v.placer(moi.suivi.retour(moi.v), 0); moi.suivi.avant = null; Object.assign(moi.avant, { x: moi.v.x, y: moi.v.y, z: moi.v.z, cap: moi.v.cap }); rendu.coupe = true; } });
 
   // ---------- Physique ----------
   const ARRET = { gaz: 0, frein: 1, direction: 0, main: true, turbo: false };
@@ -148,7 +155,7 @@
     cam.d += (5.35 + Math.min(1, vit / 70) * .9 + (v.turbo ? .75 : 0) - cam.d) * (1 - Math.exp(-dt * 3)); if (v.choc > .25) cam.d = Math.max(4.1, cam.d - v.choc * dt * 14); /* au choc, la caméra continue sur sa lancée */ secousse += ((v.turbo ? .010 : 0) + v.choc * .30 + (v.surface !== "asphalte" ? vit * .0011 : vit * .00010) - secousse) * Math.min(1, dt * 12);
     const hx = Math.sin(temps * 61) * secousse, hy = Math.sin(temps * 53 + 1) * secousse, s = Math.sin(e.cap), c = Math.cos(e.cap); let fov = 56 + Math.min(1, vit / 75) * 13 + (v.turbo ? 8 : 0); if (camera.aspect < 1) fov += 14;
     const re = Commandes.regard(dt >= 1 ? 0 : dt), libre = Math.min(1, Math.abs(re.a) / .7 + Math.abs(re.h) * 1.6); // 0 = caméra normale, 1 = on tourne autour de la voiture
-    if (camMode < 2) { const d = cam.d * (camMode ? 1.45 : 1) * Math.cos(re.h) * (1 - .06 * libre), h = melange(camMode ? 2.6 : 1.72, camMode ? 1.9 : 1.15, libre) + Math.sin(re.h) * cam.d, S = Math.sin(cam.cap + re.a), C = Math.cos(cam.cap + re.a), vise = 3.4 * (1 - libre), hv = melange(.98, .62, libre); camera.position.set(e.x - S * d + hx, cam.y + h + hy, e.z - C * d); const sol = Terrain.sol(camera.position.x, camera.position.z, v.indice) + .55; if (camera.position.y < sol) camera.position.y = sol; A.set(e.x + S * vise + hx, cam.y + hv + hy, e.z + C * vise); camera.up.set(0, 1, 0); camera.lookAt(A); }
+    if (camMode < 2) { const d = cam.d * (camMode ? 1.45 : 1) * Math.cos(re.h) * (1 - .06 * libre), h = melange(camMode ? 2.6 : 1.72, camMode ? 1.9 : 1.15, libre) + Math.sin(re.h) * cam.d, S = Math.sin(cam.cap + re.a), C = Math.cos(cam.cap + re.a), vise = 3.4 * (1 - libre), hv = melange(.98, .62, libre); camera.position.set(e.x - S * d + hx, cam.y + h + hy, e.z - C * d); const sol = Terrain.sol(camera.position.x, camera.position.z, e.y) + .55; if (camera.position.y < sol) camera.position.y = sol; A.set(e.x + S * vise + hx, cam.y + hv + hy, e.z + C * vise); camera.up.set(0, 1, 0); camera.lookAt(A); }
     else { const f = camMode === 2 ? .62 : 2.25, h = camMode === 2 ? 1.17 : .55, t = v.tangage; camera.position.set(e.x + s * f, e.y + h + Math.sin(t) * f + hy * .4, e.z + c * f); const s2 = Math.sin(e.cap + re.a), c2 = Math.cos(e.cap + re.a); A.set(camera.position.x + s2 * 10, e.y + h - .25 + Math.sin(t) * (f + 10) * Math.cos(re.a) - Math.sin(re.h) * 6 + hy, camera.position.z + c2 * 10); camera.up.set(-Math.sin(v.roulis) * c, 1, Math.sin(v.roulis) * s); camera.lookAt(A); camera.up.set(0, 1, 0); fov += 6; }
     camera.fov += (fov - camera.fov) * (dt >= 1 ? 1 : 1 - Math.exp(-dt * 4)); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
   }
@@ -169,14 +176,15 @@
       p.vue.poser(e, dt, temps, camera); if (dt > 0 && etat !== "menu" && Math.hypot(v.x - camera.position.x, v.z - camera.position.z) < 130) effets.voiture(p.id, v, dt);
     }
     if (dt > 0 || etat === "menu") placerCamera(dt || 1e-3, eMoi); moi.vue.groupe.visible = camMode < 2 || etat === "menu";
-    Vegetation.animer(dt); Decor.animer(dt); ciel.regler(Terrain.desert(moi.v.x, moi.v.z), dt || .016, temps, rendu.coupe); for (const p of participants) p.vue.etat.phares.value = melange(.45, 1, METEO.value); Vegetation.suivre(camera, temps); rendu.vueInterieure = camMode > 1; moi.v.moi = true; effets.mettreAJour(dt, rendu.hauteur, moi.v, camera); const d = camera.getWorldDirection(B); ciel.suivre(camera.position.x + d.x * 34, moi.v.y, camera.position.z + d.z * 34);
+    Vegetation.animer(dt); Decor.animer(dt); Terrain.suivre(camera); Pont.suivre(camera); Ville.suivre(camera); ciel.regler(Terrain.climat(moi.v.x, moi.v.z), dt || .016, temps, rendu.coupe); for (const p of participants) p.vue.etat.phares.value = melange(.45, 1, Math.max(METEO.value, HIVER.value.r)); Vegetation.suivre(camera, temps); rendu.vueInterieure = camMode > 1; moi.v.moi = true; effets.mettreAJour(dt, rendu.hauteur, moi.v, camera); const d = camera.getWorldDirection(B); ciel.suivre(camera.position.x + d.x * 34, moi.v.y, camera.position.z + d.z * 34);
     son.conduire(moi.v, moi.gaz || 0, etat !== "menu" && !enPause); scene.updateMatrixWorld(); rendu.image(scene, camera, eMoi, moi.vue.groupe.matrixWorld, etat === "menu" ? 0 : dt, temps);
     if (etat !== "menu") Interface.carte(participants); // à chaque image, pour tourner sans saccade
     if (etat !== "menu" && (hud += dt) > .07) { hud = 0; afficher(); }
   }
   function afficher() {
     Interface.compteur(moi.v, son.rapport);
-    if (mode === "libre") { $("tours").textContent = "Balade libre"; $("temps").textContent = ""; $("meilleur").textContent = `Route : ${Math.round(moi.v.piste.distance)} m`; return; }
+    { const v = moi.v, l = v.z > -560 ? "" : Terrain.surPont(v.route.r, v.route.s) ? "Pont des Gorges" : Terrain.ville(v.x, v.z) > .5 ? Ville.NOM : v.y < Terrain.GLACE + 1 ? "Rivière gelée" : Terrain.neige(v.x, v.z) > .6 ? "Hautes Neiges" : null; if (l !== null && l !== lieu) { if (l && lieu !== null && etat === "course") message(l, 2.2); lieu = l; } }
+    if (mode === "libre") { $("tours").textContent = "Balade libre"; $("temps").textContent = ""; $("meilleur").textContent = `Route : ${Math.max(0, Math.round(Terrain.distanceRoute(moi.v.x, moi.v.z)))} m`; return; }
     const o = ordre(), i = o.indexOf(moi), s = moi.suivi; $("place").innerHTML = `<b>${i + 1}</b><span>/${o.length}</span>`; $("tours").textContent = `Tour ${borner(s.tour, 1, tours)}/${tours}`; $("temps").textContent = Interface.temps(moi.fini ?? chrono); $("meilleur").textContent = s.temps.length ? `Meilleur tour ${Interface.temps(Math.min(...s.temps))}` : "";
     const g = progression(moi); Interface.classement(o.map(p => { const e = (progression(p) - g) / Math.max(18, Math.abs(moi.v.vitesse)); return { nom: p.nom, moi: p.moi, info: p.moi ? "" : p.fini !== null ? "arrivé" : (e > 0 ? "+" : "−") + Math.abs(e).toFixed(1) + " s" }; }));
     if (s.manque && moi.fini === null) message("Point de passage manqué : appuie sur R pour y revenir", 1);

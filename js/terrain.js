@@ -1,14 +1,26 @@
 // Le relief, le sol (forêt, désert, roche, neige) et la route.
 const Terrain = (() => {
-  const { demi, maille, graine } = REGLAGES.monde, G = 2 * demi / maille + 1;
+  const { demi, nord, maille, graine } = REGLAGES.monde;
+  // Le monde est un rectangle : la carte d'origine au sud, l'extension au nord (z négatif).
+  const X0 = -demi, Z0 = -demi - nord, LX = 2 * demi, LZ = 2 * demi + nord, GX = LX / maille + 1, GZ = LZ / maille + 1;
   const W = REGLAGES.piste.demiLargeur, BORD = W + 0.9, TALUS = W + 3;
-  const grille = new Float32Array(G * G), proche = new Float32Array(G * G).fill(1e9);
+  const grille = new Float32Array(GX * GZ), proche = new Float32Array(GX * GZ).fill(1e9), cirque = new Float32Array(GX * GZ).fill(1e9); // cirque : distance au circuit d'origine seul
 
+  // ---------- Régions ----------
+  const VILLE = { x: 440, z: -1150, h: 16 }, GLACE = -33; // centre de la ville ; altitude de la rivière gelée
   // 0 = forêt, 1 = désert
   function desert(x, z) { return lisse(-70, 90, x * 0.75 + z * 0.55 + Bruit.fbm(x / 170, z / 170, 3, graine + 40) * 190 - 40); }
+  const loinVille = (x, z) => Math.hypot(x - VILLE.x, (z - VILLE.z) / 1.15);
+  function neige(x, z) { if (z > -760) return 0; const b = Bruit.fbm(x / 90, z / 90, 3, graine + 90); return lisse(-800, -930, z + b * 90) * lisse(255, 400, loinVille(x, z) + b * 90); }
+  function ville(x, z) { return z > -780 ? 0 : 1 - lisse(150, 215, loinVille(x, z)); }
+  // Le temps qu'il fait : pluie en forêt, neige dans le nord, éclaircie sur la ville et la route qui y mène.
+  function climat(x, z) {
+    const n = z > -700 ? 0 : lisse(-790, -985, z) * lisse(265, 470, loinVille(x, z)), t = borner((z + 1300) / 900, 0, 1), beau = (1 - lisse(230, 430, Math.hypot(x - 440 - 25 * t, z - (-1300 + 900 * t)))) * lisse(-470, -620, z);
+    return { pluie: (1 - lisse(.30, .72, desert(x, z))) * (1 - n) * (1 - beau), neige: n };
+  }
 
   const VOLCAN = { x: 900, z: 2900, r: 2300, h: 1350 };
-  function naturel(x, z) {
+  function ancien(x, z) { // relief d'origine
     const d = desert(x, z), r = Math.hypot(x, z);
     let h = Bruit.fbm(x / 330, z / 330, 5, graine) * 40;
     const dune = 1 - Math.abs(Bruit.valeur(x / 85 + z / 260, z / 120, graine + 20));
@@ -27,72 +39,131 @@ const Terrain = (() => {
     }
     return h;
   }
+  const PIC = { x: -40, z: -1530, r: 385, h: 250 };
+  function extension(x, z) { // relief du nord : collines, gorge, mont enneigé, chaîne alpine
+    const d = desert(x, z), n = lisse(-820, -980, z) * lisse(260, 420, loinVille(x, z));
+    let h = 8 + Bruit.fbm(x / 330, z / 330, 5, graine) * 34 + Bruit.fbm(x / 60, z / 60, 3, graine + 5) * 5;
+    h += lisse(-1000, -1750, z) * lisse(420, 60, x) * 34 + lisse(-1500, -1950, z) * 16;
+    h += n * (1 - Math.abs(Bruit.valeur(x / 34 + z / 90, z / 26, graine + 33))) ** 2 * .8; // congères
+    // Le pic au centre du circuit des neiges : arêtes et couloirs
+    const px = x - PIC.x, pz = z - PIC.z, tx = Bruit.fbm(x / 130, z / 130, 3, graine + 81), tz = Bruit.fbm(x / 130, z / 130, 3, graine + 82), v = Math.hypot(px / 1.1, pz) / PIC.r + tx * .22;
+    if (v < 1) { const k = 1 - v, ar = 1 - Math.abs(Bruit.fbm(x / 150 + tx * .35, z / 150 + tz * .35, 4, graine + 83) * 2.1), pied = lisse(0, .35, k); h += PIC.h * Math.pow(k, 1.55) * (.55 + .55 * ar * ar) * pied + PIC.h * .10 * k + 16 * pied * Bruit.fbm(x / 42, z / 42, 4, graine + 85); }
+    const bord = Math.max(Math.abs(x), -z - 1536);
+    if (bord > 610) { const loin = lisse(-640, -900, z), m = lisse(610, melange(1250, 1500, loin), bord), n0 = melange(Bruit.fbm(x / 420, z / 420, 5, graine + 60), Bruit.fbm(x / 520, z / 520, 4, graine + 60) * .92, loin), crete = 1 - Math.abs(n0 * 1.7), alpin = lisse(-900, -1900, z); h += m * (60 + (260 + 300 * alpin) * crete * crete * (0.45 + 0.55 * (Bruit.valeur(x / 900, z / 900, graine + 70) * 0.5 + 0.5))); }
+    const vi = 1 - lisse(195, 330, loinVille(x, z)); h = melange(h, VILLE.h, vi); // plateau de la ville
+    const pont = 1 - lisse(40, 190, Math.hypot(x + 440, Math.max(0, Math.abs(z + 825) - 150))); h = melange(h, 15, pont); // les deux rives sont à la même hauteur au droit du pont
+    // La gorge : rivière gelée entre deux falaises
+    const ouvert = 1 - lisse(20, 185, x + (z + 826) ** 2 / 90 + Bruit.fbm(z / 40, x / 40, 2, 12) * 40), zc = -826 + 26 * Math.sin(x / 150 + 2.9), e = Math.abs(z - zc) + Bruit.fbm(x / 38, z / 38, 4, graine + 95) * 30;
+    if (ouvert > 0 && e < 140) { const c = 1 - lisse(58, 112, e); h = melange(h, melange(h, GLACE - 5 + Bruit.fbm(x / 25, z / 25, 3, graine + 96) * 5, c), ouvert); }
+    return e < 170 && x < 200 ? Math.max(h, GLACE) : h;
+  }
+  const naturel = (x, z) => z > -545 ? ancien(x, z) : z < -700 ? extension(x, z) : melange(ancien(x, z), extension(x, z), lisse(-545, -700, z));
+
+  // ---------- Pont ----------
+  const PONT = { r: null, s0: 0, s1: 0, demi: 9.3 }; // début et fin le long de la route du Nord, demi-largeur du tablier
+  const surPont = (r, s, marge = 0) => r === PONT.r && s > PONT.s0 - marge && s < PONT.s1 + marge;
 
   function construire() {
-    Piste.poserSurRelief(naturel); Piste.calculerTrajectoire();
-    const idx = new Int32Array(G * G).fill(-1), R = 18;
-    for (let i = 0; i < Piste.N; i++) {
-      const cx = Math.round((Piste.x[i] + demi) / maille), cz = Math.round((Piste.z[i] + demi) / maille);
-      for (let a = -R; a <= R; a++) for (let b = -R; b <= R; b++) {
-        const gx = cx + a, gz = cz + b; if (gx < 0 || gz < 0 || gx >= G || gz >= G) continue;
-        const d = Math.hypot(gx * maille - demi - Piste.x[i], gz * maille - demi - Piste.z[i]), k = gz * G + gx;
-        if (d < proche[k]) { proche[k] = d; idx[k] = i; }
-      }
+    const [Rc, Rn] = Routes.liste; PONT.r = Rn; PONT.s0 = Rn.t.situer(-438, -704, -1).s; PONT.s1 = Rn.t.situer(-438, -950, -1).s;
+    const G = 2 * demi / maille + 1, dz = nord / maille; // carte d'origine, calculée exactement comme avant
+    // 1. Hauteur des routes. Chaque route rejoint en douceur la hauteur de celles qui sont prioritaires.
+    Routes.circuit.poserSurRelief(ancien);
+    for (const r of Routes.liste) { if (r === Rc) continue; const t = r.t; t.poserSurRelief(naturel);
+      if (r === Rn) for (let i = 0; i < t.N; i++) { const s = i * t.pas, a = PONT.s0 - 8, b = PONT.s1 + 8, k = (s - a) / (b - a), ya = 15, dehors = Math.max(a - s, s - b); const yp = ya + (k > 0 && k < 1 ? 2.2 * Math.sin(k * Math.PI) ** 2 : 0); t.y[i] = melange(yp, t.y[i], lisse(0, 110, dehors)); }
+      const y = Float32Array.from(t.y);
+      if (!r.rue) for (let p = 0; p < 4; p++) { const c = Float32Array.from(y); for (let i = 0; i < t.N; i++) { let q = 0; for (let k = -12; k <= 12; k++) q += c[t.m(i + k)]; const s = i * t.pas; y[i] = r === Rn ? melange(c[i], q / 25, lisse(8, 90, Math.max(PONT.s0 - s, s - PONT.s1))) : q / 25; } }
+      t.y.set(y); for (let i = 0; i < t.N; i++) { let q = null; for (const o of Routes.liste) if (o.rang < r.rang && (!r.rue || !o.rue)) { const p = o.t.situer(t.x[i], t.z[i], -1); if (!q || p.distance < q.distance) q = p; } if (q) y[i] = melange(q.y, t.y[i], lisse(r.rue ? 6 : 17, r.rue ? 22 : 95, q.distance)); }
+      t.y.set(y); }
+    // 2. Le relief d'origine, puis l'extension.
+    const plusProche = (r, R, dist, idx) => { const t = r.t; for (let i = 0; i < t.N; i++) { const cx = Math.round((t.x[i] - X0) / maille), cz = Math.round((t.z[i] - Z0) / maille); for (let a = -R; a <= R; a++) for (let b = -R; b <= R; b++) { const gx = cx + a, gz = cz + b; if (gx < 0 || gz < 0 || gx >= GX || gz >= GZ) continue; const d = Math.hypot(gx * maille + X0 - t.x[i], gz * maille + Z0 - t.z[i]), k = gz * GX + gx; if (d < dist[k]) { dist[k] = d; idx[k] = i; } } } };
+    const ic = new Int32Array(GX * GZ).fill(-1); plusProche(Rc, 18, cirque, ic);
+    for (let gz = 0; gz < GZ; gz++) for (let gx = 0; gx < GX; gx++) {
+      const x = gx * maille + X0, z = gz * maille + Z0, k = gz * GX + gx, poser = h => { if (ic[k] < 0) return h; const p = Routes.circuit.situer(x, z, ic[k]); cirque[k] = p.distance; return melange(p.y - 0.3, h, lisse(11, 64, p.distance)); };
+      if (gz >= dz) { const h = poser(ancien(x, z)); ancienne[(gz - dz) * G + gx] = h; grille[k] = z > -545 ? h : poser(naturel(x, z)); } else grille[k] = poser(naturel(x, z));
+      proche[k] = cirque[k];
     }
-    for (let gz = 0; gz < G; gz++) for (let gx = 0; gx < G; gx++) {
-      const x = gx * maille - demi, z = gz * maille - demi, k = gz * G + gx;
-      let h = naturel(x, z);
-      if (idx[k] >= 0) { const p = Piste.situer(x, z, idx[k]); proche[k] = p.distance; h = melange(p.y - 0.3, h, lisse(11, 64, p.distance)); }
-      grille[k] = h;
-    }
+    // 3. Les nouvelles routes creusent ou comblent le terrain, sans toucher au ruban du circuit.
+    const di = new Float32Array(GX * GZ), ii = new Int32Array(GX * GZ);
+    for (const r of [...Routes.liste].reverse()) { if (r === Rc) continue; di.fill(1e9); ii.fill(-1); plusProche(r, r.rue ? 6 : 18, di, ii);
+      for (let k = 0; k < di.length; k++) { if (ii[k] < 0) continue; const x = (k % GX) * maille + X0, z = Math.floor(k / GX) * maille + Z0, p = Routes.local(r, ii[k], x, z); proche[k] = Math.min(proche[k], p.distance);
+        const pont = surPont(r, p.s, -3), vi = ville(x, z), a = melange(11, r.W + 1.5, vi), b = melange(melange(64, 30, lisse(60, 10, Math.max(PONT.s0 - p.s, p.s - PONT.s1) + (r === Rn ? 0 : 1e4))), r.W + 5, vi); if (pont) continue;
+        const f = 1 - lisse(a, b, p.distance), garde = lisse(8, 14, cirque[k]); grille[k] = melange(grille[k], p.y - .3, f * garde); } }
+    // 4. Sous le pont, le terrain ne dépasse jamais du tablier.
+    for (let gz = 0; gz < GZ; gz++) for (let gx = 0; gx < GX; gx++) { const x = gx * maille + X0, z = gz * maille + Z0; if (Math.abs(x + 438) > 24 || z > -690 || z < -965) continue; const p = Routes.nord.situer(x, z, -1); if (surPont(Rn, p.s, -2) && Math.abs(p.d) < 16) { const k = gz * GX + gx; grille[k] = Math.min(grille[k], p.y - 2.2 - 3.5 * lisse(0, 14, Math.min(p.s - PONT.s0, PONT.s1 - p.s))); } }
+    Piste.preparer((x, z) => 1 - .34 * neige(x, z));
   }
+  const ancienne = new Float32Array((2 * demi / maille + 1) ** 2); // relief d'avant l'extension : il sert à replanter exactement la même forêt
 
-  function relief(x, z) { // hauteur du terrain, sans la route
-    const fx = borner((x + demi) / maille, 0, G - 1.001), fz = borner((z + demi) / maille, 0, G - 1.001);
-    const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, k = j * G + i;
-    return u + v < 1 ? grille[k] + (grille[k + 1] - grille[k]) * u + (grille[k + G] - grille[k]) * v
-      : grille[k + G + 1] + (grille[k + G] - grille[k + G + 1]) * (1 - u) + (grille[k + 1] - grille[k + G + 1]) * (1 - v);
+  function lireGrille(g, x0, z0, nx, nz, x, z) {
+    const fx = borner((x - x0) / maille, 0, nx - 1.001), fz = borner((z - z0) / maille, 0, nz - 1.001);
+    const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, k = j * nx + i;
+    return u + v < 1 ? g[k] + (g[k + 1] - g[k]) * u + (g[k + nx] - g[k]) * v
+      : g[k + nx + 1] + (g[k + nx] - g[k + nx + 1]) * (1 - u) + (g[k + 1] - g[k + nx + 1]) * (1 - v);
   }
-  function sol(x, z, indice) { // hauteur sous une roue, route comprise
-    const p = Piste.situer(x, z, indice), d = Math.abs(p.d);
-    if (p.distance > 14 || d >= TALUS) return relief(x, z);
-    return d <= BORD ? p.y : melange(p.y, relief(x, z), (d - BORD) / (TALUS - BORD));
+  const relief = (x, z) => lireGrille(grille, X0, Z0, GX, GZ, x, z); // hauteur du terrain, sans la route
+  const reliefAncien = (x, z) => lireGrille(ancienne, -demi, -demi, 2 * demi / maille + 1, 2 * demi / maille + 1, x, z);
+
+  // Congère au bord des routes enneigées : hauteur à l'écart « e » du bord de l'asphalte.
+  const profilCongere = e => e < .35 ? 0 : e < 1.5 ? lisse(.35, 1.5, e) : 1 - lisse(1.7, 3.6, e);
+  const RALENTIS = []; // dos d'âne de la ville : { r, s }
+  // Hauteur sous une roue, route comprise. « y » (facultatif) : altitude actuelle, pour distinguer dessus et dessous du pont.
+  function sol(x, z, y) {
+    const p = Routes.situer(x, z), r = p.r, d = Math.abs(p.d), bord = r.W + .9, talus = r.W + 3;
+    if (surPont(r, p.s) && d < PONT.demi) return y !== undefined && y < p.y - 4 ? relief(x, z) : p.y + (d > r.W + .45 ? .16 : 0);
+    if (z < -1040 && z > -1140 && Ville.dalle(x, z)) return VILLE.h + .15;
+    if (p.distance > r.W + 7.5 || p.bord >= 3) return relief(x, z);
+    if (z < -780) { const vi = ville(x, z);
+      if (vi > .5) { let h = 0; if (p.bord <= 0) { for (const q of RALENTIS) if (q.r === r) h = Math.max(h, .085 * (1 - lisse(.5, 1.7, Math.abs(p.s - q.s)))); return p.y + h; } return p.bord < 2.5 ? p.y + .15 * lisse(0, .22, p.bord) : melange(p.y + .15, relief(x, z), lisse(2.5, 3, p.bord)); }
+      if (p.bord > .35) { const n = neige(x, z); if (n > .05) return melange(d <= bord ? p.y : melange(p.y, relief(x, z), borner((d - bord) / 2.1, 0, 1)), p.y, 0) + n * .16 * profilCongere(p.bord); } }
+    return p.bord <= .9 ? p.y : melange(p.y, relief(x, z), (p.bord - .9) / 2.1);
   }
 
   // Y a-t-il une flaque sous cette roue ? (0 à 1) Même formule que dans le dessin de la route.
   let taches = null; const lireTaches = p => { taches = p; };
   function flaque(x, z, d) {
     if (!taches || Math.abs(d) > 6.2) return 0; const u = v => ((v % 1) + 1) % 1, i = Math.floor(u(x / 40 + .4) * 512), j = Math.floor(u(z / 40 + .4) * 512), plaq = taches[(j * 512 + i) * 4 + 1] / 255;
-    return lisse(.545, .60, plaq * .72 + .07 + Math.exp(-(((Math.abs(d) - 1.9) / .7) ** 2)) * .05 + lisse(4, 6.4, Math.abs(d)) * .05) * (1 - desert(x, z));
+    return lisse(.545, .60, plaq * .72 + .07 + Math.exp(-(((Math.abs(d) - 1.9) / .7) ** 2)) * .05 + lisse(4, 6.4, Math.abs(d)) * .05) * (1 - desert(x, z)) * (z < -760 ? 1 - Math.max(neige(x, z), ville(x, z)) : 1);
+  }
+  // Plaque de verglas sous cette roue ? (0 à 1) Même formule que dans le dessin de la route.
+  function verglas(x, z) {
+    if (!taches || z > -760) return 0; const n = neige(x, z); if (n < .3) return 0; const u = v => ((v % 1) + 1) % 1, i = Math.floor(u(x / 61 + .7) * 512), j = Math.floor(u(z / 61 + .7) * 512);
+    return lisse(.555, .61, taches[(j * 512 + i) * 4 + 1] / 255) * lisse(.3, .7, n);
   }
 
   // ---------- Affichage ----------
-  const uniformes = { masque: { value: null } };
+  const uniformes = { masque: { value: null }, masque2: { value: null } };
+  const UV = p => `((${p} - vec2(${X0.toFixed(1)}, ${Z0.toFixed(1)})) / vec2(${LX.toFixed(1)}, ${LZ.toFixed(1)}))`; // place d'un point du monde dans les masques
+  const COUL_NEIGE = "mix(vec3(0.46, 0.52, 0.62), vec3(0.84, 0.88, 0.94), ne.a)"; // creux bleutés, crêtes claires
 
   function materiauSol(tex, details) {
     const m = new THREE.MeshLambertMaterial();
     if (details) m.defines = { ...m.defines, DETAILS: 1 };
     m.onBeforeCompile = s => {
       Object.assign(s.uniforms, uniformes, { taches: { value: tex.taches } });
-      for (const [n, t] of [["Herbe", tex.herbe], ["Foret", tex.foret], ["Sable", tex.sable], ["Roche", tex.roche]]) { s.uniforms["c" + n] = { value: t.c }; if (details) s.uniforms["n" + n] = { value: t.n }; }
+      for (const [n, t] of [["Herbe", tex.herbe], ["Foret", tex.foret], ["Sable", tex.sable], ["Roche", tex.roche], ["Neige", tex.neige]]) { s.uniforms["c" + n] = { value: t.c }; if (details) s.uniforms["n" + n] = { value: t.n }; }
       s.fragmentShader = s.fragmentShader.replace("void main() {", `
-        uniform sampler2D masque, taches, cHerbe, cForet, cSable, cRoche;
+        uniform sampler2D masque, masque2, taches, cHerbe, cForet, cSable, cRoche, cNeige;
         #ifdef DETAILS
-          uniform sampler2D nHerbe, nForet, nSable, nRoche;
+          uniform sampler2D nHerbe, nForet, nSable, nRoche, nNeige;
         #endif
         void main() {`)
       .replace("#include <map_fragment>", `
         vec3 N0 = normalize(inverseTransformDirection(normalize(vNormal), viewMatrix));
         vec2 P = vMonde.xz; float loin = length(vMonde - cameraPosition);
-        vec4 mq = texture2D(masque, P / ${(2 * demi).toFixed(1)} + 0.5);
-        float dehors = step(${demi.toFixed(1)}, max(abs(P.x), abs(P.y)));
+        vec2 pm = ${UV("P")}; vec4 mq = texture2D(masque, pm);
+        float dehors = step(0.5, max(abs(pm.x - 0.5), abs(pm.y - 0.5)));
         mq = mix(mq, vec4(smoothstep(-70.0, 90.0, P.x * 0.75 + P.y * 0.55 - 40.0), 1.0, 0.6, 1.0), dehors);
+        float bio = P.y < -640.0 ? mix(texture2D(masque2, pm).r, smoothstep(-950.0, -1300.0, P.y + max(P.x - 768.0, 0.0) * 0.4), dehors) : 0.0;
         vec2 uh = P / 5.0, uf = P / 4.3, us = P / 6.5, ur = vec2(P.x * 0.75 + P.y * 0.66, vMonde.y * 1.15 + (P.x - P.y) * 0.22) / 11.0;
         vec2 dx = dFdx(P), dy = dFdy(P), rx = dFdx(ur), ry = dFdy(ur);
         vec4 gt = texture2D(taches, P / 78.0); float g1 = gt.r, g2 = gt.g, e2 = texture2D(taches, vMonde.xz / 700.0 + vMonde.y / 900.0).r;
         float pente0 = 1.0 - N0.y, base = mq.r + (g1 - 0.45) * 0.5;
+        // Neige : calculée d'abord. Là où elle couvre tout, les autres matières ne sont même pas lues.
+        float nei = 0.0, glace = 0.0, gravier0 = smoothstep(0.0, 0.30, mq.a + (g2 - 0.5) * 0.12); vec4 ne = vec4(0.5);
+        if (bio > 0.01) { if (loin < 900.0) { ne = texture2D(cNeige, P / 6.1); if (loin < 260.0) ne.a = mix(ne.a, texture2D(cNeige, P / 31.0 + 0.3).a, 0.45); }
+          nei = smoothstep(0.30, 0.62, bio + (g1 - 0.45) * 0.55 + (ne.a - 0.5) * 0.25 - gravier0 * mq.b * 0.10) * (1.0 - smoothstep(0.24, 0.42, pente0 - (g2 - 0.45) * 0.42)); }
         // On ne lit que les matières réellement visibles à cet endroit.
-        bool net = loin < mix(6000.0, 430.0, fogNear), vert = base < 0.83 && net, ocre = base > 0.17 && net, roc = pente0 > 0.09 && net;
+        bool net = loin < mix(mix(6000.0, 430.0, fogNear), 700.0, fogColor.r) && nei < 0.985, vert = base < 0.83 && net, ocre = base > 0.17 && net, roc = pente0 > 0.09 && net;
         vec4 a = vec4(0.30, 0.34, 0.17, 0.4), b = vec4(0.32, 0.28, 0.20, 0.4), c = vec4(0.66, 0.54, 0.41, 0.4), e = vec4(0.45, 0.42, 0.38, 0.4);
         if (vert) { a = textureGrad(cHerbe, uh, dx / 5.0, dy / 5.0); b = textureGrad(cForet, uf, dx / 4.3, dy / 4.3); }
         if (ocre) c = textureGrad(cSable, us, dx / 6.5, dy / 6.5);
@@ -107,6 +178,15 @@ const Terrain = (() => {
         t.rgb = t.rgb * t.rgb; t.rgb = mix(t.rgb, t.rgb * vec3(1.35, 1.22, 1.05) + 0.012, gravier * 0.7);
         float neige = smoothstep(430.0, 640.0, vMonde.y + (e2 - 0.5) * 260.0 - pente * 190.0);
         t.rgb = mix(t.rgb, vec3(0.80, 0.84, 0.90), neige);
+        // Pays enneigé : la neige tient sur le plat, glisse des parois et s'éclaircit sous les arbres.
+        if (bio > 0.01) {
+          vec3 cn = ${COUL_NEIGE}; cn *= 0.90 + 0.16 * g2; t.rgb = mix(t.rgb * mix(1.0, 0.72, bio), cn, nei);
+        }
+        if (P.y < -640.0 && P.y > -1010.0 && vMonde.y < ${(GLACE + 1).toFixed(1)}) { // rivière gelée : glace sombre, fissures blanches, neige soufflée
+          glace = 1.0 - smoothstep(${(GLACE + .12).toFixed(2)}, ${(GLACE + .45).toFixed(2)}, vMonde.y + (g1 - 0.5) * 0.5); vec4 k1 = texture2D(cRoche, P / 21.0), k2 = texture2D(cRoche, P / 7.7 + 0.3);
+          float fente = max(1.0 - smoothstep(0.10, 0.34, k1.a), (1.0 - smoothstep(0.08, 0.26, k2.a)) * 0.6), poudre = smoothstep(0.42, 0.60, texture2D(taches, P / vec2(64.0, 27.0)).r + (ne.a - 0.5) * 0.25);
+          vec3 gl = mix(vec3(0.045, 0.105, 0.135), vec3(0.13, 0.24, 0.28), g2); gl = mix(gl, vec3(0.52, 0.62, 0.68), fente * 0.8); t.rgb = mix(t.rgb, mix(gl, ${COUL_NEIGE}, poudre), glace); nei = mix(nei, poudre, glace); glace *= 1.0 - poudre;
+        }
         diffuseColor.rgb = t.rgb;
         float ombreLoin = mix(1.0, mq.g, smoothstep(45.0, 75.0, loin));`)
       .replace("#include <normal_fragment_maps>", `
@@ -117,6 +197,8 @@ const Terrain = (() => {
           if (vert) q = max(pF, gravier) < 0.5 ? textureGrad(nHerbe, uh, dx / 5.0, dy / 5.0) : textureGrad(nForet, uf, dx / 4.3, dy / 4.3);
           if (ocre) q = mix(q, textureGrad(nSable, us, dx / 6.5, dy / 6.5), pS);
           if (roc) q = mix(q, textureGrad(nRoche, ur, rx, ry), pR);
+          if (nei > 0.02) { vec4 q1 = texture2D(nNeige, P / 6.1), q2 = texture2D(nNeige, P / 31.0 + 0.3); q1.xy = q1.xy * 0.55 + q2.xy * 0.75 - 0.15; q = mix(q, q1, nei); }
+          q = mix(q, vec4(0.5, 0.5, 1.0, 1.0), glace * 0.9);
           float force = 1.0 - smoothstep(90.0, 170.0, loin);
           normal = normalize(normal + (viewMatrix * vec4((q.x * 2.0 - 1.0) * force, 0.0, (q.y * 2.0 - 1.0) * force, 0.0)).xyz * 1.1);
           creux = mix(1.0, q.w, force);
@@ -124,55 +206,63 @@ const Terrain = (() => {
         #endif`)
       .replace("#include <lights_fragment_end>", `#include <lights_fragment_end>
         reflectedLight.directDiffuse *= ombreLoin;
-        reflectedLight.indirectDiffuse += diffuseColor.rgb * ambiance(N0) * creux * mix(0.55, 1.0, mq.g);`);
+        reflectedLight.indirectDiffuse += diffuseColor.rgb * ambiance(N0) * creux * mix(0.55, 1.0, mq.g);
+        if (nei > 0.02 && loin < 45.0) { // paillettes : quelques cristaux brillent selon l'angle de vue
+          vec2 cz = floor(P * 34.0); float hz = fract(sin(dot(cz, vec2(127.1, 311.7))) * 43758.5); reflectedLight.directDiffuse += vec3(0.9, 0.95, 1.0) * nei * step(0.985, hz) * pow(0.5 + 0.5 * sin(hz * 900.0 + dot(vMonde - cameraPosition, vec3(1.7, 2.3, 1.1))), 18.0) * smoothstep(45.0, 8.0, loin) * 0.8; }`)
+      .replace("#include <opaque_fragment>", `
+        if (glace > 0.01) { vec3 vu = normalize(cameraPosition - vMonde), rf = reflect(-vu, normalize(vec3(N0.x, 1.0, N0.z) + vec3(g1 - 0.45, 0.0, g2 - 0.45) * 0.10)); float fr = 0.04 + 0.96 * pow(1.0 - clamp(vu.y, 0.0, 1.0), 4.0);
+          vec3 im = mix(vec3(0.20, 0.22, 0.25), cielBase(rf), smoothstep(0.06, 0.30, rf.y + (g2 - 0.45) * 0.2)); outgoingLight = mix(outgoingLight, im, fr * glace * 0.9); }
+        #include <opaque_fragment>`);
     };
     m.customProgramCacheKey = () => "sol" + (details ? 1 : 0);
     return m;
   }
 
+  const dedans = (x, z, marge = 0) => x > X0 + marge && x < demi - marge && z > Z0 + marge && z < demi - marge;
+  let carres = [];
   function maillageTerrain(materiau) {
-    const pos = new Float32Array(G * G * 3), nor = new Float32Array(G * G * 3);
-    for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) {
-      const k = j * G + i, g = (a, b) => grille[borner(b, 0, G - 1) * G + borner(a, 0, G - 1)];
-      pos.set([i * maille - demi, grille[k], j * maille - demi], k * 3);
-      const nx = g(i - 1, j) - g(i + 1, j), nz = g(i, j - 1) - g(i, j + 1), l = Math.hypot(nx, 2 * maille, nz);
-      nor.set([nx / l, 2 * maille / l, nz / l], k * 3);
+    const pos = new Float32Array(GX * GZ * 3), nor = new Float32Array(GX * GZ * 3), H = (a, b) => grille[borner(b, 0, GZ - 1) * GX + borner(a, 0, GX - 1)];
+    for (let j = 0; j < GZ; j++) for (let i = 0; i < GX; i++) {
+      const k = j * GX + i, nx = H(i - 1, j) - H(i + 1, j), nz = H(i, j - 1) - H(i, j + 1), l = Math.hypot(nx, 2 * maille, nz), o = k * 3;
+      pos[o] = i * maille + X0; pos[o + 1] = grille[k]; pos[o + 2] = j * maille + Z0; nor[o] = nx / l; nor[o + 1] = 2 * maille / l; nor[o + 2] = nz / l;
     }
-    const P = new THREE.BufferAttribute(pos, 3), Nn = new THREE.BufferAttribute(nor, 3), groupe = new THREE.Group(), T = 32;
-    for (let cz = 0; cz < G - 1; cz += T) for (let cx = 0; cx < G - 1; cx += T) { // par carrés, pour ne dessiner que le visible
-      const ind = [], boite = new THREE.Box3();
-      for (let j = cz; j < cz + T; j++) for (let i = cx; i < cx + T; i++) {
-        const k = j * G + i; ind.push(k, k + G, k + 1, k + 1, k + G, k + G + 1);
-        boite.expandByPoint(new THREE.Vector3(pos[k * 3], pos[k * 3 + 1], pos[k * 3 + 2]));
-      }
-      boite.expandByScalar(maille);
-      const g = new THREE.BufferGeometry(); g.setAttribute("position", P); g.setAttribute("normal", Nn); g.setIndex(new THREE.BufferAttribute(new Uint32Array(ind), 1));
-      g.boundingBox = boite; g.boundingSphere = boite.getBoundingSphere(new THREE.Sphere());
-      const mesh = new THREE.Mesh(g, materiau); mesh.receiveShadow = true; groupe.add(mesh);
+    const P = new THREE.BufferAttribute(pos, 3), Nn = new THREE.BufferAttribute(nor, 3), groupe = new THREE.Group(), T = 32, v = new THREE.Vector3();
+    for (let cz = 0; cz < GZ - 1; cz += T) for (let cx = 0; cx < GX - 1; cx += T) { // par carrés de 128 m, pour ne dessiner que le visible
+      const boite = new THREE.Box3(); for (let j = cz; j <= cz + T; j++) for (let i = cx; i <= cx + T; i++) { const k = (j * GX + i) * 3; boite.expandByPoint(v.set(pos[k], pos[k + 1], pos[k + 2])); }
+      boite.expandByScalar(maille); const sphere = boite.getBoundingSphere(new THREE.Sphere());
+      // Trois finesses : les carrés lointains ont 4 puis 16 fois moins de triangles.
+      const geos = [1, 2, 4].map(e => { const ind = new Uint32Array((T / e) ** 2 * 6); let n = 0; for (let j = cz; j < cz + T; j += e) for (let i = cx; i < cx + T; i += e) { const k = j * GX + i, b = k + e * GX; ind[n++] = k; ind[n++] = b; ind[n++] = k + e; ind[n++] = k + e; ind[n++] = b; ind[n++] = b + e; }
+        const g = new THREE.BufferGeometry(); g.setAttribute("position", P); g.setAttribute("normal", Nn); g.setIndex(new THREE.BufferAttribute(ind, 1)); g.boundingBox = boite; g.boundingSphere = sphere; return g; });
+      const mesh = new THREE.Mesh(geos[0], materiau); mesh.receiveShadow = true; groupe.add(mesh); carres.push({ mesh, geos, x: (cx + T / 2) * maille + X0, z: (cz + T / 2) * maille + Z0 });
     }
     // Montagnes lointaines, avec des mailles plus grandes.
-    const L = 5600, M = 56, n = Math.round(2 * L / M), p2 = [], i2 = [];
-    for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) {
-      const x = i * M - L, z = j * M - L, b = Math.max(Math.abs(x), Math.abs(z));
-      p2.push(x, naturel(x, z) - (b < demi + M ? 9 : 0), z);
-    }
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-      const x = i * M - L, z = j * M - L; if (Math.max(Math.abs(x + M / 2), Math.abs(z + M / 2)) < demi - 1.6 * M) continue;
-      const k = j * (n + 1) + i; i2.push(k, k + n + 1, k + 1, k + 1, k + n + 1, k + n + 2);
+    const L = 5600, M = 56, n = Math.round(2 * L / M), av = 28, nz = n + av, p2 = [], i2 = [], n0x = n;
+    for (let j = 0; j <= nz; j++) for (let i = 0; i <= n; i++) { const x = i * M - L, z = (j - av) * M - L; p2.push(x, naturel(x, z) - (dedans(x, z, -M) ? 9 : 0), z); }
+    for (let j = 0; j < nz; j++) for (let i = 0; i < n; i++) {
+      const x = i * M - L, z = (j - av) * M - L; if (dedans(x + M / 2, z + M / 2, 1.6 * M)) continue;
+      const k = j * (n + 1) + i; if (z > -700 || Math.max(Math.abs(x + M / 2) - 768, -z - M / 2 - 2304) > 1500) { i2.push(k, k + n + 1, k + 1, k + 1, k + n + 1, k + n + 2); continue; }
+      // Autour de l'extension, les crêtes sont proches : chaque maille est redécoupée en neuf.
+      const D = 3, b = p2.length / 3; for (let v = 0; v <= D; v++) for (let u = 0; u <= D; u++) { const X = x + u * M / D, Z = z + v * M / D; p2.push(X, naturel(X, Z) - (dedans(X, Z, -20) ? 5 : 0), Z); } for (let v = 0; v < D; v++) for (let u = 0; u < D; u++) { const q = b + v * (D + 1) + u; i2.push(q, q + D + 1, q + 1, q + 1, q + D + 1, q + D + 2); }
     }
     const g2 = new THREE.BufferGeometry(); g2.setAttribute("position", new THREE.Float32BufferAttribute(p2, 3)); g2.setIndex(i2); g2.computeVertexNormals();
+    { const n = g2.attributes.normal, N0 = new THREE.Vector3(), nb = (nz + 1) * (n0x + 1); for (let i = nb; i < n.count; i++) { const x = p2[i * 3], z = p2[i * 3 + 2]; N0.set(naturel(x - 9, z) - naturel(x + 9, z), 18, naturel(x, z - 9) - naturel(x, z + 9)).normalize(); n.setXYZ(i, N0.x, N0.y, N0.z); } }
     groupe.add(new THREE.Mesh(g2, materiau));
     return groupe;
+  }
+  let vuX = 1e9, vuZ = 0;
+  function suivre(camera) { // choisit la finesse de chaque carré selon la distance
+    const { x, z } = camera.position; if (Math.hypot(x - vuX, z - vuZ) < 24) return; vuX = x; vuZ = z;
+    for (const c of carres) { const d = Math.hypot(c.x - x, c.z - z), g = c.geos[d < 480 ? 0 : d < 950 ? 1 : 2]; if (c.mesh.geometry !== g) c.mesh.geometry = g; }
   }
 
   // Relief très simplifié, visible uniquement dans le reflet de l'eau : sans lui, l'eau montrait le ciel à la place des collines.
   function maillageReflet() {
-    const g = [], c = [], ind = [], ajout = (x, y, z, n) => { const d = desert(x, z), l = Math.max(0, n.dot(SOLEIL)) * 2.6, nei = lisse(430, 640, y), a = [melange(.105, .43, d), melange(.115, .29, d), melange(.040, .16, d)].map(v => melange(v, .8, nei)); g.push(x, y, z); c.push(a[0] * (l + .5), a[1] * (l * .80 + .52), a[2] * (l * .58 + .56)); };
-    const grillage = (n, pas, orig, h, saute) => { const b = g.length / 3, N = new THREE.Vector3(); for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) { const x = orig + i * pas, z = orig + j * pas; N.set(h(x - pas / 2, z) - h(x + pas / 2, z), pas, h(x, z - pas / 2) - h(x, z + pas / 2)).normalize(); ajout(x, h(x, z) - (distanceRoute(x, z) < 26 && !saute ? 1.6 : .3), z, N); }
-      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { if (saute && Math.max(Math.abs(orig + (i + .5) * pas), Math.abs(orig + (j + .5) * pas)) < demi - pas) continue; const k = b + j * (n + 1) + i; ind.push(k, k + n + 1, k + 1, k + 1, k + n + 1, k + n + 2); } };
-    grillage(96, 16, -demi, relief, false); grillage(56, 200, -5600, naturel, true);
+    const g = [], c = [], ind = [], ajout = (x, y, z, n) => { const d = desert(x, z), l = Math.max(0, n.dot(SOLEIL)) * 2.6, nei = lisse(430, 640, y), a = [melange(.105, .43, d), melange(.115, .29, d), melange(.040, .16, d)].map(v => melange(v, .8, Math.max(nei, neige(x, z) * (n.y > .8 ? 1 : .3)))); g.push(x, y, z); c.push(a[0] * (l + .5), a[1] * (l * .80 + .52), a[2] * (l * .58 + .56)); };
+    const grillage = (n, nz, pas, orig, oz, h, saute) => { const b = g.length / 3, N = new THREE.Vector3(); for (let j = 0; j <= nz; j++) for (let i = 0; i <= n; i++) { const x = orig + i * pas, z = oz + j * pas; N.set(h(x - pas / 2, z) - h(x + pas / 2, z), pas, h(x, z - pas / 2) - h(x, z + pas / 2)).normalize(); ajout(x, h(x, z) - (distanceRoute(x, z) < 26 && !saute ? 1.6 : .3), z, N); }
+      for (let j = 0; j < nz; j++) for (let i = 0; i < n; i++) { if (saute && dedans(orig + (i + .5) * pas, oz + (j + .5) * pas, pas)) continue; const k = b + j * (n + 1) + i; ind.push(k, k + n + 1, k + 1, k + 1, k + n + 1, k + n + 2); } };
+    grillage(96, 192, 16, X0, Z0, relief, false); grillage(56, 64, 200, -5600, -7200, naturel, true);
     const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(g, 3)); geo.setAttribute("color", new THREE.Float32BufferAttribute(c, 3)); geo.setIndex(ind);
-    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true })); m.layers.set(1); m.frustumCulled = false; m.onBeforeRender = () => m.material.color.setScalar(1 - .70 * METEO.value); return m;
+    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true })); m.layers.set(1); m.frustumCulled = false; m.onBeforeRender = () => m.material.color.setScalar(1 - .70 * METEO.value - .38 * HIVER.value.r); return m;
   }
 
   // Matériau de la route : asphalte, lignes, traces de pneus, zones mouillées et reflets.
@@ -180,11 +270,13 @@ const Terrain = (() => {
     const m = new THREE.MeshLambertMaterial({ polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
     m.defines = { ...m.defines, ...(details && { DETAILS: 1 }), ...(reflet.actif && { REFLET: 1 }) };
     m.onBeforeCompile = s => {
-      Object.assign(s.uniforms, uniformes, { cAsp: { value: tex.asphalte.c }, nAsp: { value: tex.asphalte.n }, cSab: { value: tex.sable.c }, cFor: { value: tex.foret.c }, taches: { value: tex.taches } }, reflet.uniformes);
-      s.vertexShader = s.vertexShader.replace("void main() {", "attribute vec4 route; varying vec4 vR; void main() { vR = route;");
+      Object.assign(s.uniforms, uniformes, { cAsp: { value: tex.asphalte.c }, nAsp: { value: tex.asphalte.n }, cSab: { value: tex.sable.c }, cFor: { value: tex.foret.c }, cNeige: { value: tex.neige.c }, nNeige: { value: tex.neige.n }, taches: { value: tex.taches } }, reflet.uniformes);
+      s.vertexShader = s.vertexShader.replace("void main() {", "attribute vec4 route, route2, route3; varying vec4 vR, vR2, vR3; void main() { vR = route; vR2 = route2; vR3 = route3;");
       s.fragmentShader = s.fragmentShader.replace("void main() {", `
         varying vec4 vR; // écart latéral, distance, courbure, désert
-        uniform sampler2D masque, cAsp, nAsp, cSab, cFor, taches;
+        varying vec4 vR2; // distance au bord de la route qui croise, idem pour une route prioritaire, demi-largeur, neige
+        varying vec4 vR3; // ville, distance au passage piéton, distance à la ligne de départ, pont
+        uniform sampler2D masque, cAsp, nAsp, cSab, cFor, cNeige, nNeige, taches;
         #ifdef REFLET
           uniform sampler2D imageReflet; uniform mat4 matReflet; uniform vec3 centreReflet;
         #endif
@@ -192,9 +284,10 @@ const Terrain = (() => {
         void main() {`)
       .replace("#include <map_fragment>", `
         vec3 N1 = normalize(inverseTransformDirection(normalize(vNormal), viewMatrix));
-        float d = vR.x, ad = abs(d), q = vR.y, sec = vR.w; vec2 P = vMonde.xz;
+        if (vR2.y < 0.0) discard; // croisement : la route prioritaire garde son revêtement
+        float d = vR.x, ad = abs(d), q = vR.y, sec = vR.w, nb = vR2.w, vil = vR3.x, ae = ad + 6.5 - vR2.z; vec2 P = vMonde.xz;
         float loin = length(vMonde - cameraPosition);
-        vec4 mq = texture2D(masque, P / ${(2 * demi).toFixed(1)} + 0.5);
+        vec4 mq = texture2D(masque, ${UV("P")});
         vec4 t = texture2D(cAsp, P / 2.6); float usure = texture2D(taches, P / 72.0).r, plaq = texture2D(taches, P / 40.0 + 0.4).g;
         vec3 col = mix(vec3(0.030), t.rgb * t.rgb, 0.72);
         col *= 0.75 + usure * 0.65;
@@ -203,21 +296,28 @@ const Terrain = (() => {
         col *= al > 0.90 ? 0.68 : (al < 0.08 ? 1.22 : 1.0);
         // Gomme déposée sur la trajectoire
         float gomme = (exp(-pow((ad - 1.9) / 0.55, 2.0)) + exp(-pow((ad - 3.6) / 0.6, 2.0)) * 0.5) * (0.35 + usure * 0.5);
-        col *= 1.0 - gomme * 0.45;
+        col *= 1.0 - gomme * 0.45 * (1.0 - 0.6 * vil);
         // Lignes peintes, un peu effacées
-        float peinture = bande(ad - 5.95, 0.075) + bande(d, 0.065) * step(fract(q / 12.0), 0.42);
-        float dep = q; float damier = 0.0;
-        if (dep < 1.6 && ad < 5.9) { damier = 1.0; float k = mod(floor(q / 0.8) + floor((d + 8.0) / 0.8), 2.0); col = mix(vec3(0.03), vec3(0.62), k); }
+        float peinture = bande(ae - 5.95, 0.075) * (1.0 - vil) * step(-1.2, vR2.x) + bande(d, 0.065) * step(fract(q / 12.0), 0.42) * step(6.0, vR2.z) * step(4.0, abs(vR3.y));
+        if (vil > 0.5) { // passages piétons, lignes « cédez le passage », plaques d'égout et caniveau
+          if (abs(vR3.y) < 1.7) peinture = step(abs(fract(d / 1.0 + 0.5) - 0.5), 0.25) * step(ae, 6.2) * smoothstep(1.7, 1.66, abs(vR3.y));
+          if (vR2.z < 6.0 && vR2.y < 1.6 && d * vR3.z > 0.0) peinture = max(peinture, bande(vR2.y - 1.1, 0.22) * step(fract(d * 1.35), 0.6));
+          float ci = floor(q / 27.0), hp = fract(sin(ci * 91.7 + vR2.z * 7.0) * 43758.5); vec2 pp = vec2(d - (hp > 0.5 ? 1.0 : -1.0) * vR2.z * 0.36, (fract(q / 27.0) - 0.3 - 0.4 * hp) * 27.0); float rp = length(pp);
+          if (rp < 0.46) { float cadre = smoothstep(0.36, 0.38, rp), grav = step(0.5, fract(pp.x * 9.0)) * step(0.5, fract(pp.y * 9.0)); col = mix(vec3(0.050, 0.047, 0.044) * (0.6 + 0.9 * grav), vec3(0.022), cadre); peinture = 0.0; }
+          vec2 gr = vec2(ae - 6.22, (fract(q / 27.0) - 0.75) * 27.0); if (abs(gr.x) < 0.20 && abs(gr.y) < 0.38) { col = vec3(0.075) * step(0.42, fract(gr.y * 9.0)) + 0.008; peinture = 0.0; }
+          col *= 1.0 - 0.38 * smoothstep(5.7, 6.4, ae) * (0.5 + usure); }
+        float dep = vR3.z; float damier = 0.0;
+        if (dep >= 0.0 && dep < 1.6 && ad < 5.9 && vR2.z > 6.0) { damier = 1.0; float k = mod(floor(dep / 0.8) + floor((d + 8.0) / 0.8), 2.0); col = mix(vec3(0.03), vec3(0.62), k); }
         float efface = smoothstep(0.18, 0.55, t.a + usure * 0.55);
         col = mix(col, vec3(0.60, 0.59, 0.55) * (0.8 + 0.3 * t.a), clamp(peinture, 0.0, 1.0) * efface * 0.92);
         // Vibreurs rouges et blancs dans les virages
-        float vib = smoothstep(0.0045, 0.0060, abs(vR.z)) * smoothstep(6.40, 6.44, ad) * (1.0 - smoothstep(7.36, 7.40, ad));
+        float vib = (1.0 - vil) * (1.0 - smoothstep(0.1, 0.4, nb)) * step(0.0, vR2.x) * smoothstep(0.0045, 0.0060, abs(vR.z)) * smoothstep(6.40, 6.44, ad) * (1.0 - smoothstep(7.36, 7.40, ad));
         float alt = smoothstep(-0.06, 0.06, sin(q * 3.14159 / 1.5));
         col = mix(col, mix(vec3(0.42, 0.030, 0.018), vec3(0.62, 0.60, 0.56), alt) * (0.65 + 0.45 * t.a), vib);
         // Bas-côté : terre ou sable qui mord sur l'asphalte
-        vec2 pdx = dFdx(P), pdy = dFdy(P); vec4 ts = vec4(0.6, 0.5, 0.38, 0.4), tf = vec4(0.32, 0.28, 0.2, 0.4); if (sec > 0.02) ts = textureGrad(cSab, P / 6.5, pdx / 6.5, pdy / 6.5); if (ad > 5.0) tf = textureGrad(cFor, P / 4.3, pdx / 4.3, pdy / 4.3); // bas-côté : lu seulement au bord
+        vec2 pdx = dFdx(P), pdy = dFdy(P); vec4 ts = vec4(0.6, 0.5, 0.38, 0.4), tf = vec4(0.32, 0.28, 0.2, 0.4); if (sec > 0.02) ts = textureGrad(cSab, P / 6.5, pdx / 6.5, pdy / 6.5); if (ae > 5.0) tf = textureGrad(cFor, P / 4.3, pdx / 4.3, pdy / 4.3); // bas-côté : lu seulement au bord
         vec3 bas = mix(tf.rgb * tf.rgb * vec3(1.25, 1.15, 1.0) + 0.008, ts.rgb * ts.rgb, sec);
-        float mord = smoothstep(-0.25, 0.25, ad - mix(6.95, 6.6, sec) + (tf.a - 0.5) * 1.5 + (usure - 0.5) * 1.0) * (1.0 - vib);
+        float mord = smoothstep(-0.5, 0.4, vR2.x) * (1.0 - vil) * (1.0 - vR3.w) * smoothstep(-0.25, 0.25, ae - mix(6.95, 6.6, sec) + (tf.a - 0.5) * 1.5 + (usure - 0.5) * 1.0) * (1.0 - vib);
         float voile = sec * smoothstep(0.70, 1.0, plaq * 0.8 + ad * 0.075) * 0.6;
         mord = max(mord, voile * (1.0 - vib) * (0.4 + 0.6 * ts.a));
         col = mix(col, bas, mord);
@@ -225,7 +325,20 @@ const Terrain = (() => {
         
         float humide = smoothstep(0.30, 0.75, (1.0 - sec) * 0.62 + (texture2D(taches, P / 208.0 + 0.2).r - 0.5) * 1.6) * (1.0 - sec);
         float flaque = humide * smoothstep(0.545, 0.60, plaq * 0.72 + (0.5 - t.a) * 0.10 + humide * 0.10 + exp(-pow((ad - 1.9) / 0.7, 2.0)) * 0.05 + smoothstep(4.0, 6.4, ad) * 0.05) * (1.0 - vib) * (1.0 - mord) * (1.0 - smoothstep(5.9, 6.5, ad));
+        humide *= 1.0 - max(vil * 0.80, nb); flaque *= 1.0 - max(vil * smoothstep(0.80, 0.70, plaq + usure * 0.2), nb);
         humide = max(humide, fogNear * 0.45 * (1.0 - sec)); humide *= 1.0 - mord * 0.7;
+        // Route enneigée : deux sillons dégagés et mouillés par voie, neige tassée ailleurs, plaques de verglas, neige poussée par le vent.
+        float couv = 0.0; vec4 ne = vec4(0.5);
+        if (nb > 0.02) {
+          ne = texture2D(cNeige, P / 3.3); float ga = (usure - 0.45) * 0.8, sillon = max(exp(-pow((ad - 2.0 - ga) / 0.62, 2.0)), exp(-pow((ad - 4.1 - ga * 0.6) / 0.60, 2.0))), biais = smoothstep(0.05, 0.65, nb);
+          couv = smoothstep(0.36, 0.64, 0.66 - 0.72 * sillon + (plaq - 0.45) * 1.3 + (ne.a - 0.5) * 0.7 + smoothstep(4.7, 6.5, ae) * 1.1 - (1.0 - biais) * 0.9) * smoothstep(0.02, 0.20, nb);
+          couv = mix(couv, couv * 0.45, vR3.w * (1.0 - smoothstep(5.6, 6.4, ae)));
+          float verglas = biais * smoothstep(0.555, 0.61, texture2D(taches, P / 61.0 + 0.7).g) * (1.0 - smoothstep(5.2, 6.3, ae)); couv *= 1.0 - 0.80 * verglas;
+          vec2 pv = vec2(P.x * 0.87 + P.y * 0.5, P.y * 0.87 - P.x * 0.5); float file = texture2D(taches, vec2(pv.x / 46.0 - fogFar * 0.115, pv.y / 7.0)).r * 0.6 + texture2D(taches, vec2(pv.x / 21.0 - fogFar * 0.21, pv.y / 3.6 + 0.4)).g * 0.4;
+          float souffle = smoothstep(0.42, 0.74, file) * (0.22 + 0.68 * fogColor.g) * biais;
+          col = mix(col, vec3(0.085, 0.125, 0.150) + 0.10 * smoothstep(0.35, 0.05, t.a), verglas * 0.75);
+          humide = max(humide, biais * mix(0.72, 1.0, verglas) * (1.0 - couv)); flaque = max(flaque, verglas * 0.85 * (1.0 - couv)); col *= mix(1.0, 0.62, humide * (1.0 - verglas));
+          vec3 cn = ${COUL_NEIGE}; cn *= mix(vec3(0.86, 0.87, 0.88), vec3(1.0), smoothstep(5.0, 7.0, ae)); col = mix(col, cn, couv); col = mix(col, vec3(0.80, 0.85, 0.92), souffle * (1.0 - couv * 0.6)); humide *= 1.0 - souffle * 0.8; flaque *= 1.0 - souffle; peinture *= 1.0 - couv; humide *= 1.0 - couv; }
         col *= mix(1.0, 0.52, humide * (1.0 - 0.6 * peinture));
         diffuseColor.rgb = col;
         float ombreLoin = mix(1.0, mq.g, smoothstep(45.0, 75.0, loin));`)
@@ -234,6 +347,7 @@ const Terrain = (() => {
         #ifdef DETAILS
         if (loin < 90.0) { vec4 nq = texture2D(nAsp, P / 2.6); float fo = 1.0 - smoothstep(25.0, 90.0, loin);
           rel = (nq.xy * 2.0 - 1.0) * fo; creux = mix(1.0, nq.w, fo);
+          if (couv > 0.02) { vec4 qn = texture2D(nNeige, P / 3.3); rel = mix(rel, (qn.xy * 2.0 - 1.0) * fo * 2.2, couv); creux = mix(creux, mix(1.0, qn.w, fo), couv); }
           normal = normalize(normal + (viewMatrix * vec4(rel.x, 0.0, rel.y, 0.0)).xyz * mix(0.34, 0.03, flaque)); }
         #endif`)
       .replace("#include <lights_fragment_end>", `#include <lights_fragment_end>
@@ -249,7 +363,7 @@ const Terrain = (() => {
           vec3 vu = normalize(cameraPosition - vMonde), nm = normalize(N1 + vec3(rel.x, 0.0, rel.y) * mix(0.30, 0.04, flaque) + vec3(onde.x, 0.0, onde.y) * 0.16), rf = reflect(-vu, nm);
           float fr = 0.05 + 0.95 * pow(1.0 - clamp(dot(vu, nm), 0.0, 1.0), 3.3), eau = max(flaque, humide * mix(0.45, 0.66, fogNear));
           float boise = 0.10 + 0.20 * mq.b + 0.05 * sin(P.x * 0.31) * sin(P.y * 0.27);
-          vec3 fond = mix(vec3(0.36, 0.29, 0.20), vec3(0.085, 0.105, 0.060) * (1.0 - 0.62 * fogNear), 1.0 - sec), im = mix(fond, cielBase(rf) * vec3(0.72, 0.78, 0.86), smoothstep(boise, boise + 0.22, rf.y));
+          vec3 fond = mix(vec3(0.36, 0.29, 0.20), vec3(0.085, 0.105, 0.060) * (1.0 - 0.62 * fogNear), 1.0 - sec); fond = mix(fond, vec3(0.26, 0.29, 0.33), nb); vec3 im = mix(fond, cielBase(rf) * vec3(0.72, 0.78, 0.86), smoothstep(boise, boise + 0.22, rf.y));
           #ifdef REFLET
             float portee = 1.0 - smoothstep(38.0, 75.0, distance(P, centreReflet.xz));
             if (eau * portee > 0.01) {
@@ -261,7 +375,7 @@ const Terrain = (() => {
           #endif
           float lum = dot(reflectedLight.directDiffuse, vec3(1.0)) / max(dot(diffuseColor.rgb, vec3(1.0)), 0.001); // soleil présent ou ombre
           vec3 mi = normalize(vu + DIR_SOLEIL); float eclat = pow(max(dot(nm, mi), 0.0), mix(70.0, 900.0, flaque)) * mix(0.25, 14.0, flaque);
-          outgoingLight = mix(outgoingLight, im, clamp(fr * mix(0.20, 1.65, eau), 0.0, 0.92)) + vec3(1.0, 0.78, 0.52) * eclat * min(lum, 1.0) * (1.0 - fogNear) * (0.12 + eau) * (1.0 - mord);
+          outgoingLight = mix(outgoingLight, im, clamp(fr * mix(0.20, 1.65, eau), 0.0, 0.92) * (1.0 - couv * 0.9)) + vec3(1.0, 0.78, 0.52) * eclat * min(lum, 1.0) * (1.0 - fogNear) * (1.0 - 0.92 * fogColor.r) * (0.12 + eau) * (1.0 - mord) * (1.0 - couv);
         }
         #include <opaque_fragment>`);
     };
@@ -269,54 +383,61 @@ const Terrain = (() => {
     return m;
   }
 
-  function maillageRoute(materiau) {
-    const C = [[-TALUS, -0.75], [-BORD, -0.03], [-W, 0], [-3, 0.02], [0, 0.03], [3, 0.02], [W, 0], [BORD, -0.03], [TALUS, -0.75]], n = C.length;
-    const { N } = Piste, pos = [], att = [], groupe = new THREE.Group(), T = 40;
+  // Un ruban par route. Le circuit d'origine garde exactement sa forme ; les nouvelles routes ont en plus des congères.
+  const PASSAGES = []; // passages piétons : { r, s }
+  function maillageRoute(materiau) { const g = new THREE.Group(); for (const r of Routes.liste) ruban(r, materiau, g); return g; }
+  function ruban(r, materiau, groupe) {
+    const t = r.t, N = t.N, w = r.W, orig = r.rang === 0, nL = t.ferme ? N : N - 1, T = 40;
+    const C = orig ? [[-TALUS, -0.75], [-BORD, -0.03], [-W, 0], [-3, 0.02], [0, 0.03], [3, 0.02], [W, 0], [BORD, -0.03], [TALUS, -0.75]]
+      : [[-w - 4.4, -.8, 0], [-w - 2.7, -.35, .62], [-w - 1.6, -.12, 1], [-w - .9, -.03, .35], [-w, 0, 0], [-w * .46, .02, 0], [0, .03, 0], [w * .46, .02, 0], [w, 0, 0], [w + .9, -.03, .35], [w + 1.6, -.12, 1], [w + 2.7, -.35, .62], [w + 4.4, -.8, 0]], n = C.length;
+    const pos = [], att = [], a2 = [], a3 = [];
     // Courbure lissée : elle décide de l'emplacement des vibreurs.
-    const cb = Array.from({ length: N }, (_, i) => { let s = 0; for (let k = -6; k <= 6; k++) s += angleCourt(Piste.cap[Piste.m(i + k + 1)] - Piste.cap[Piste.m(i + k)]); return s / 13 / Piste.pas; });
-    for (let i = 0; i <= N; i++) { const j = i % N; for (const [d, h] of C) {
-      pos.push(Piste.x[j] - Piste.tz[j] * d, Piste.y[j] + h, Piste.z[j] + Piste.tx[j] * d);
-      att.push(d, i * Piste.pas, cb[j], desert(Piste.x[j], Piste.z[j]));
-    } }
+    const cb = Array.from({ length: N }, (_, i) => { let s = 0; for (let k = -6; k <= 6; k++) s += angleCourt(t.cap[t.m(i + k + 1)] - t.cap[t.m(i + k)]); return s / 13 / t.pas; });
+    const passages = PASSAGES.filter(p => p.r === r).map(p => p.s), sNeiges = Piste.S_NEIGES;
+    for (let i = 0; i <= nL; i++) { const j = t.ferme ? i % N : i, s = i * t.pas, X = t.x[j], Z = t.z[j], pont = surPont(r, s) ? 1 : 0, vi = Z < -780 ? ville(X, Z) : 0, ne = neige(X, Z), des = desert(X, Z), proches = []; Routes.voisines(X, Z, (o, k) => { if (o !== r) proches.push(o); });
+      const pas = passages.length ? passages.reduce((m, p) => Math.abs(s - p) < Math.abs(m) ? s - p : m, 20) : 20, dep = r.rue ? s - t.longueur / 2 : orig ? s : r === PONT.r ? s - sNeiges : 1e3, bosse = .30 + .32 * (Bruit.valeur(s / 11, r.rang * 9, 7) * .5 + .5);
+      for (const [d0, h, c] of C) { const lim = pont ? w + .5 : vi > .5 ? w + .06 : 99, d = borner(d0, -lim, lim), px = X - t.tz[j] * d, pz = Z + t.tx[j] * d; let tous = 20, prio = 20;
+        if (proches.length) Routes.voisines(px, pz, (o, k) => { if (o === r) return; const b = Routes.local(o, k, px, pz).bord; tous = Math.min(tous, b); if (o.rang < r.rang) prio = Math.min(prio, b); });
+        const cong = c ? c * bosse * ne * lisse(1.5, 6, tous) * (pont ? 0 : 1) * (1 + .3 * Bruit.valeur(px / 3.1, pz / 3.1, 6)) : 0;
+        pos.push(px, t.y[j] + (d === d0 || Math.abs(d) <= w ? h : -.02) + cong, pz); att.push(d, s, cb[j], des); a2.push(tous, prio, w, ne); a3.push(vi, pas, dep, pont); }
+    }
     const base = new THREE.BufferGeometry(), tout = [];
-    for (let i = 0; i < N; i++) for (let c = 0; c < n - 1; c++) { const a = i * n + c; tout.push(a, a + 1, a + n, a + 1, a + n + 1, a + n); }
-    base.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); base.setAttribute("route", new THREE.Float32BufferAttribute(att, 4)); base.setIndex(tout); base.computeVertexNormals();
-    for (let i = 0; i < N; i += T) {
-      const g = new THREE.BufferGeometry(); for (const k of ["position", "normal", "route"]) g.setAttribute(k, base.attributes[k]);
-      const deb = i * (n - 1) * 6, fin = Math.min(N, i + T) * (n - 1) * 6; g.setIndex(tout.slice(deb, fin));
-      const boite = new THREE.Box3(); for (let k = i * n; k <= Math.min(N, i + T) * n; k++) boite.expandByPoint(new THREE.Vector3(pos[k * 3], pos[k * 3 + 1], pos[k * 3 + 2]));
+    for (let i = 0; i < nL; i++) for (let c = 0; c < n - 1; c++) { const a = i * n + c; tout.push(a, a + 1, a + n, a + 1, a + n + 1, a + n); }
+    base.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); base.setAttribute("route", new THREE.Float32BufferAttribute(att, 4)); base.setAttribute("route2", new THREE.Float32BufferAttribute(a2, 4)); base.setAttribute("route3", new THREE.Float32BufferAttribute(a3, 4)); base.setIndex(tout); base.computeVertexNormals();
+    for (let i = 0; i < nL; i += T) {
+      const g = new THREE.BufferGeometry(); for (const k of ["position", "normal", "route", "route2", "route3"]) g.setAttribute(k, base.attributes[k]);
+      const f = Math.min(nL, i + T); g.setIndex(tout.slice(i * (n - 1) * 6, f * (n - 1) * 6));
+      const boite = new THREE.Box3(); for (let k = i * n; k < (f + 1) * n; k++) boite.expandByPoint(new THREE.Vector3(pos[k * 3], pos[k * 3 + 1], pos[k * 3 + 2]));
       g.boundingBox = boite; g.boundingSphere = boite.getBoundingSphere(new THREE.Sphere());
       const mesh = new THREE.Mesh(g, materiau); mesh.receiveShadow = true; groupe.add(mesh);
     }
-    return groupe;
   }
 
   // Image « masque » : désert, ombre des arbres au loin, densité de forêt, proximité de la route.
+  const iGrille = (x, z) => borner(Math.round((z - Z0) / maille), 0, GZ - 1) * GX + borner(Math.round((x - X0) / maille), 0, GX - 1);
   function creerMasque(arbres) {
-    const T = 512, m = 2 * demi / T, d = new Uint8Array(T * T * 4), ombre = new Float32Array(T * T).fill(1), foret = new Float32Array(T * T);
+    const TX = 512, m = LX / TX, TZ = Math.round(LZ / m), d = new Uint8Array(TX * TZ * 4), ombre = new Float32Array(TX * TZ).fill(1), foret = new Float32Array(TX * TZ);
     const sx = -SOLEIL.x / Math.hypot(SOLEIL.x, SOLEIL.z), sz = -SOLEIL.z / Math.hypot(SOLEIL.x, SOLEIL.z), pente = Math.hypot(SOLEIL.x, SOLEIL.z) / SOLEIL.y;
     for (const a of arbres) {
-      const l = a.h * pente * 0.8, ci = Math.round((a.x + demi) / m), cj = Math.round((a.z + demi) / m), R = Math.ceil((l + 5) / m);
+      const l = a.h * pente * 0.8, ci = Math.round((a.x - X0) / m), cj = Math.round((a.z - Z0) / m), R = Math.ceil((l + 5) / m);
       for (let j = cj - R; j <= cj + R; j++) for (let i = ci - R; i <= ci + R; i++) {
-        if (i < 0 || j < 0 || i >= T || j >= T) continue;
-        const dx = i * m - demi - a.x, dz = j * m - demi - a.z, le = dx * sx + dz * sz, la = Math.abs(dx * sz - dz * sx), k = j * T + i;
+        if (i < 0 || j < 0 || i >= TX || j >= TZ) continue;
+        const dx = i * m + X0 - a.x, dz = j * m + Z0 - a.z, le = dx * sx + dz * sz, la = Math.abs(dx * sz - dz * sx), k = j * TX + i;
         if (le > -3 && le < l) ombre[k] *= 1 - 0.75 * Math.max(0, 1 - la / (a.h * 0.26)) * Math.min(1, (l - le) / l + 0.3);
         foret[k] += Math.max(0, 1 - Math.hypot(dx, dz) / 7) * 0.6;
       }
     }
-    for (let j = 0; j < T; j++) for (let i = 0; i < T; i++) {
-      const k = j * T + i, x = i * m - demi, z = j * m - demi;
-      const g = proche[borner(Math.round((z + demi) / maille), 0, G - 1) * G + borner(Math.round((x + demi) / maille), 0, G - 1)];
-      d[k * 4] = desert(x, z) * 255; d[k * 4 + 1] = Math.max(0.12, ombre[k]) * 255; d[k * 4 + 2] = Math.min(1, foret[k]) * 255; d[k * 4 + 3] = borner((g - 6) / 26, 0, 1) * 255;
+    for (let j = 0; j < TZ; j++) for (let i = 0; i < TX; i++) {
+      const k = j * TX + i, x = i * m + X0, z = j * m + Z0, g = proche[iGrille(x, z)];
+      d[k * 4] = desert(x, z) * 255; d[k * 4 + 1] = Math.max(0.12, ombre[k]) * 255; d[k * 4 + 2] = Math.min(1, foret[k]) * 255; d[k * 4 + 3] = z < -1030 && z > -1130 && Ville.dalle(x, z, 2) ? 0 : borner((g - 6) / 26, 0, 1) * 255;
     }
-    const t = new THREE.DataTexture(d, T, T); t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearFilter; t.needsUpdate = true;
-    uniformes.masque.value = t;
-    return t;
+    const image = (d, w, h) => { const t = new THREE.DataTexture(d, w, h); t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t; };
+    // Second masque : neige et ville.
+    const NX = 256, NZ = 512, e = new Uint8Array(NX * NZ * 4); for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { const x = (i + .5) / NX * LX + X0, z = (j + .5) / NZ * LZ + Z0, k = (j * NX + i) * 4; if (z > -760) break; e[k] = neige(x, z) * 255; e[k + 1] = ville(x, z) * 255; }
+    uniformes.masque2.value = image(e, NX, NZ); return uniformes.masque.value = image(d, TX, TZ);
   }
-  function imageHauteurs() {
-    const t = new THREE.DataTexture(grille, G, G, THREE.RedFormat, THREE.FloatType); t.needsUpdate = true; return t;
-  }
-  const distanceRoute = (x, z) => proche[borner(Math.round((z + demi) / maille), 0, G - 1) * G + borner(Math.round((x + demi) / maille), 0, G - 1)];
+  function imageHauteurs() { const t = new THREE.DataTexture(grille, GX, GZ, THREE.RedFormat, THREE.FloatType); t.needsUpdate = true; return t; }
+  const distanceRoute = (x, z) => proche[iGrille(x, z)], distanceCircuit = (x, z) => cirque[iGrille(x, z)];
 
-  return { flaque, lireTaches, G, W, BORD, construire, relief, sol, desert, distanceRoute, materiauSol, maillageTerrain, maillageReflet, materiauRoute, maillageRoute, creerMasque, imageHauteurs, uniformes };
+  return { X0, Z0, LX, LZ, UV, W, BORD, VILLE, GLACE, PONT, PASSAGES, RALENTIS, surPont, flaque, verglas, lireTaches, construire, suivre, relief, reliefAncien, sol, desert, neige, ville, climat, distanceRoute, distanceCircuit, materiauSol, maillageTerrain, maillageReflet, materiauRoute, maillageRoute, creerMasque, imageHauteurs, uniformes };
 })();

@@ -13,7 +13,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Grand Virage">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <link rel="stylesheet" href="css/style.css?v=10">
+  <link rel="stylesheet" href="css/style.css?v=11">
 </head>
 <body>
   <canvas id="jeu"></canvas>
@@ -25,7 +25,7 @@
     <nav id="accueil">
       <button data-aller="solo">Course contre l'ordinateur</button>
       <button data-aller="amis">Course avec des amis</button>
-      <button id="balade">Balade libre</button>
+      <button data-aller="libre">Balade libre</button>
       <button data-aller="garage">Garage</button>
       <button data-aller="options">Réglages et commandes</button>
       <button id="installer" hidden>Installer l'application</button>
@@ -34,10 +34,18 @@
 
     <div class="volet" id="solo" hidden>
       <h2>Contre l'ordinateur</h2>
+      <div class="ligne"><span>Parcours</span><div class="choix" id="parcours"></div></div><p class="note" id="noteParcours"></p>
       <div class="ligne"><span>Adversaires</span><div class="choix" id="nbIA"></div></div>
       <div class="ligne"><span>Tours</span><div class="choix" id="nbTours"></div></div>
       <div class="ligne"><span>Niveau</span><div class="choix" id="niveau"></div></div>
       <button class="fort" id="partir">Prendre le départ</button><button class="retour">Retour</button>
+    </div>
+
+    <div class="volet" id="libre" hidden>
+      <h2>Balade libre</h2>
+      <p>Toute la carte est ouverte, sans chrono ni adversaires.</p>
+      <div class="ligne"><span>Départ</span><div class="choix" id="depart"></div></div>
+      <button class="fort" id="balade">Partir</button><button class="retour">Retour</button>
     </div>
 
     <div class="volet" id="amis" hidden>
@@ -54,6 +62,7 @@
       <div class="ligne hote"><input id="lien" readonly><button id="copier">Copier le lien</button></div>
       <ol id="joueurs"></ol>
       <div class="hote">
+        <div class="ligne"><span>Parcours</span><div class="choix" id="parcoursAmis"></div></div><p class="note" id="noteParcoursAmis"></p>
         <div class="ligne"><span>Ordinateurs</span><div class="choix" id="nbIAamis"></div></div>
         <div class="ligne"><span>Tours</span><div class="choix" id="nbToursAmis"></div></div>
         <button class="fort" id="lancer">Lancer la course</button><button id="lancerBalade">Rouler librement ensemble</button>
@@ -107,26 +116,29 @@
   </div>
 
   <!-- L'ordre compte : chaque fichier utilise ceux qui le précèdent. -->
-  <script src="lib/three.min.js?v=10"></script>
-  <script src="lib/peerjs.min.js?v=10"></script>
-  <script src="js/reglages.js?v=10"></script>
-  <script src="js/bruit.js?v=10"></script>
-  <script src="js/commandes.js?v=10"></script>
-  <script src="js/textures.js?v=10"></script>
-  <script src="js/atmosphere.js?v=10"></script>
-  <script src="js/piste.js?v=10"></script>
-  <script src="js/terrain.js?v=10"></script>
-  <script src="js/vegetation.js?v=10"></script>
-  <script src="js/decor.js?v=10"></script>
-  <script src="js/modele-voiture.js?v=10"></script>
-  <script src="js/voiture.js?v=10"></script>
-  <script src="js/ia.js?v=10"></script>
-  <script src="js/effets.js?v=10"></script>
-  <script src="js/rendu.js?v=10"></script>
-  <script src="js/son.js?v=10"></script>
-  <script src="js/reseau.js?v=10"></script>
-  <script src="js/interface.js?v=10"></script>
-  <script src="js/application.js?v=10"></script>
-  <script src="js/main.js?v=10"></script>
+  <script src="lib/three.min.js?v=11"></script>
+  <script src="lib/peerjs.min.js?v=11"></script>
+  <script src="js/reglages.js?v=11"></script>
+  <script src="js/bruit.js?v=11"></script>
+  <script src="js/commandes.js?v=11"></script>
+  <script src="js/textures.js?v=11"></script>
+  <script src="js/atmosphere.js?v=11"></script>
+  <script src="js/piste.js?v=11"></script>
+  <script src="js/terrain.js?v=11"></script>
+  <script src="js/vegetation.js?v=11"></script>
+  <script src="js/bati.js?v=11"></script>
+  <script src="js/decor.js?v=11"></script>
+  <script src="js/pont.js?v=11"></script>
+  <script src="js/ville.js?v=11"></script>
+  <script src="js/modele-voiture.js?v=11"></script>
+  <script src="js/voiture.js?v=11"></script>
+  <script src="js/ia.js?v=11"></script>
+  <script src="js/effets.js?v=11"></script>
+  <script src="js/rendu.js?v=11"></script>
+  <script src="js/son.js?v=11"></script>
+  <script src="js/reseau.js?v=11"></script>
+  <script src="js/interface.js?v=11"></script>
+  <script src="js/application.js?v=11"></script>
+  <script src="js/main.js?v=11"></script>
 </body>
 </html>

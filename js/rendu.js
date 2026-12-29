@@ -33,8 +33,8 @@ class Rendu {
         float ry = R * P[1][1] / -p.z * 0.5; ry = min(ry, 0.16);
         for (int i = 0; i < 11; i++) { float k = (float(i) + 0.6) / 11.0, an = br + float(i) * 2.4; vec2 u = vUv + vec2(cos(an) * taille.y / taille.x, sin(an)) * ry * k; vec3 q = pos(u) - p; float l = dot(q, q); o += max(dot(q, n) - 0.02 - 0.004 * -p.z, 0.0) / (l + 0.06) * max(0.0, 1.0 - l / (R * R * 2.0)); }
         gl_FragColor = vec4(vec3(clamp(1.0 - o * 0.32, 0.0, 1.0)), 1.0); }`);
-    this.mFinal = M({ scene: null, halo: null, prof: null, ao: null, px: v2(), invVP: new THREE.Matrix4(), avant: new THREE.Matrix4(), force: 0, expo: 0.8, temps: 0, meteo: 0, objectif: 0, aspect: 1.8 }, `
-      uniform sampler2D scene, halo, prof, ao; uniform mat4 invVP, avant; uniform float force, expo, temps, meteo, objectif, aspect; uniform vec2 px;
+    this.mFinal = M({ scene: null, halo: null, prof: null, ao: null, px: v2(), invVP: new THREE.Matrix4(), avant: new THREE.Matrix4(), force: 0, expo: 0.8, temps: 0, meteo: 0, hiver: 0, objectif: 0, aspect: 1.8 }, `
+      uniform sampler2D scene, halo, prof, ao; uniform mat4 invVP, avant; uniform float force, expo, temps, meteo, hiver, objectif, aspect; uniform vec2 px;
       vec3 aces(vec3 c){ // courbe de film ACES : garde des détails dans les zones très claires et très sombres
         const mat3 A = mat3(0.59719, 0.07600, 0.02840, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777), B = mat3(1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602);
         c = A * c; c = (c * (c + 0.0245786) - 0.000090537) / (c * (0.983729 * c + 0.4329510) + 0.238081); return clamp(B * c, 0.0, 1.0); }
@@ -60,9 +60,10 @@ class Rendu {
         #endif
         c += texture2D(halo, vUv).rgb * 0.13;
         vec2 q = vUv - 0.5; c *= 1.0 - dot(q, q) * 0.55;
-        c = aces(c * expo * mix(1.55, 2.75, meteo));
+        c = aces(c * expo * mix(mix(1.55, 2.75, meteo), 1.72, hiver));
         c = mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, mix(1.12, 0.98, meteo)); // couleurs chaudes au soleil, retenues sous la pluie
         c = mix(c, c * c * (3.0 - 2.0 * c), mix(0.16, 0.34, meteo)); c = mix(c, c * vec3(0.93, 1.0, 1.05), meteo * 0.8); // contraste, puis teinte froide
+        c = mix(c, mix(c, c * c * (3.0 - 2.0 * c), 0.22) * vec3(0.95, 1.0, 1.045), hiver); // hiver : bleuté, plus contrasté
        
         c = mix(c * 12.92, 1.055 * pow(max(c, 1e-5), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
         c += (fract(sin(dot(gl_FragCoord.xy + fract(temps) * 61.0, vec2(12.9898, 78.233))) * 43758.5) - 0.5) * 0.004;
@@ -119,7 +120,7 @@ class Rendu {
     if (this.q.ao) { const u = this.mAO.uniforms; u.prof.value = this.cible.depthTexture; u.P.value.copy(camera.projectionMatrix); u.invP.value.copy(camera.projectionMatrixInverse); u.taille.value.set(this.largeur, this.hauteur); D(this.cAO, this.mAO); }
     this.VP.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); const u = this.mFinal.uniforms;
     u.scene.value = this.cible.texture; u.halo.value = this.halo[0].texture; u.prof.value = this.cible.depthTexture; u.ao.value = this.cAO && this.cAO.texture; u.px.value.set(1 / this.largeur, 1 / this.hauteur);
-    u.invVP.value.copy(this.VP).invert(); u.avant.value.copy(this.coupe ? this.VP : this.avant); this.coupe = false;     u.force.value = dt > 0 && this.flou && v && Math.hypot(v.vx, v.vz) > 3 ? 0.42 * Math.min(1.6, (1 / 60) / dt) : 0; u.expo.value = this.exposition; u.meteo.value = METEO.value; u.objectif.value = METEO.value * (this.vueInterieure ? .7 : 0); u.aspect.value = this.largeur / this.hauteur; u.temps.value = temps % 1000; D(this.cNet, this.mFinal); this.avant.copy(this.VP);
+    u.invVP.value.copy(this.VP).invert(); u.avant.value.copy(this.coupe ? this.VP : this.avant); this.coupe = false;     u.force.value = dt > 0 && this.flou && v && Math.hypot(v.vx, v.vz) > 3 ? 0.42 * Math.min(1.6, (1 / 60) / dt) : 0; u.expo.value = this.exposition; u.meteo.value = METEO.value; u.hiver.value = HIVER.value.r; u.objectif.value = METEO.value * (this.vueInterieure ? .7 : 0); u.aspect.value = this.largeur / this.hauteur; u.temps.value = temps % 1000; D(this.cNet, this.mFinal); this.avant.copy(this.VP);
     const n = this.mNet.uniforms; n.t.value = this.cNet.texture; n.px.value.set(1 / this.largeur, 1 / this.hauteur); n.pique.value = this.echelle < .95 ? .45 : .2; D(null, this.mNet);
   }
 
