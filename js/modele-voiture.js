@@ -126,13 +126,9 @@ const ModeleVoiture = (() => {
     const v2 = a => `vec2(${a[0].toFixed(3)}, ${a[1].toFixed(3)})`;
     m.onBeforeCompile = s => {
       Object.assign(s.uniforms, etat);
-      s.vertexShader = s.vertexShader.replace("void main() {", `attribute vec3 dessin; attribute float forme, zone; varying vec4 vF; varying vec4 vP; varying vec3 vOeil; void main() { vF = vec4(dessin, forme); vP = vec4(position, zone); { mat4 mo = modelMatrix;
- #ifdef USE_INSTANCING
- mo = mo * instanceMatrix;
- #endif
- vOeil = transpose(mat3(mo)) * (cameraPosition - mo[3].xyz); }`);
+      s.vertexShader = s.vertexShader.replace("void main() {", `attribute vec3 dessin; attribute float forme, zone; varying vec4 vF; varying vec4 vP; void main() { vF = vec4(dessin, forme); vP = vec4(position, zone);`);
       s.fragmentShader = s.fragmentShader.replace("void main() {", `
-        varying vec4 vF; varying vec4 vP; varying vec3 vOeil; uniform float frein, phares;
+        varying vec4 vF; varying vec4 vP; uniform float frein, phares;
         float boite(vec2 p, vec2 c, vec2 h, float r){ vec2 q = abs(p - c) - h + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
         float plein(float d){ float w = max(fwidth(d), 0.0008); return 1.0 - smoothstep(-w, w, d); }
         float trait(float d, float l){ float w = max(fwidth(d), 0.0008); return (1.0 - smoothstep(l - w * 0.5, l + w, abs(d))) * min(1.0, 2.2 * l / w); }
@@ -184,20 +180,14 @@ const ModeleVoiture = (() => {
           col = mix(col, vec3(0.62), plaque * (0.85 + 0.15 * step(0.030, abs(Yy - 0.555))));
           if (plaque > 0.5 && abs(Yy - 0.555) < 0.034 && X < 0.215) { float g0 = grain(vec2(floor(vF.x * 23.0), 0.0) + 3.0); vec2 fl = fract(vec2(vF.x * 23.0, (Yy - 0.521) / 0.068)); float bar = step(0.22, fl.x) * step(fl.x, 0.80) * (1.0 - step(0.40, fl.x) * step(fl.x, 0.62) * step(0.18, fl.y) * step(fl.y, g0 > 0.5 ? 0.42 : 0.82)); col = mix(col, vec3(0.02), bar * step(0.12, fract(X * 3.4 + 0.1))); }
           col = mix(col, vec3(0.020, 0.021, 0.024), phare); col = mix(col, vec3(0.20), proj); col = mix(col, vec3(0.045, 0.002, 0.002), bloc + barre);
-          // Derrière les vitres teintées : sièges, tableau de bord, et le jour qui traverse d'un côté à l'autre.
-          vec3 dedans = vec3(0.006, 0.008, 0.010); float jour = 0.0;
-          if (vitre > 0.01) { vec3 o = vP.xyz, di = normalize(o - vOeil); float bloque = 0.0, yT = ${Math.max(...M.toit.map(t => t[1])).toFixed(3)};
-            for (int k = 0; k < 2; k++) { float zs = k == 0 ? -0.02 : -0.80, ts = (zs - o.z) / (abs(di.z) < 1e-3 ? 1e-3 : di.z); vec3 h = o + di * ts; if (ts > 0.0 && abs(h.x) < 0.64) { float si = max(plein(boite(vec2(abs(h.x) - 0.34, h.y), vec2(0.0, yT - 0.62), vec2(0.23, 0.30), 0.10)), plein(boite(vec2(abs(h.x) - 0.34, h.y), vec2(0.0, yT - 0.235), vec2(0.115, 0.075), 0.05))); if (bloque < 0.5) dedans = mix(dedans, vec3(0.030, 0.028, 0.026) * (0.55 + 0.9 * smoothstep(yT - 0.7, yT - 0.2, h.y)), si); bloque = max(bloque, si); } }
-            float tx = (sign(di.x) * 0.70 - o.x) / (abs(di.x) < 1e-3 ? 1e-3 : di.x); vec3 e = o + di * tx; jour = (1.0 - bloque) * step(0.0, tx) * smoothstep(yT - 0.50, yT - 0.44, e.y) * (1.0 - smoothstep(yT - 0.13, yT - 0.08, e.y)) * step(VI.x, e.z) * step(e.z, VI.y + 0.1) * smoothstep(0.03, 0.05, abs(e.z + 0.30)); }
+          // Verre fumé : on ne voit pas l'intérieur. Une base presque noire qui reflète le ciel et le décor, un peu plus claire vers le haut.
+          vec3 dedans = vec3(0.030, 0.035, 0.040) * mix(0.8, 1.15, smoothstep(0.72, 1.15, Yy));
           col = mix(col, dedans, vitre); col = mix(col, vec3(0.006), clamp(joint + montant + j * 0.94 + poignee * 0.8, 0.0, 1.0));
           col *= mix(0.42, 1.0, smoothstep(0.12, 0.40, Yy)); diffuseColor.rgb = col;
           float mat0 = clamp(carb * 0.8 + trou + joint + j, 0.0, 1.0), verre = clamp(vitre + phare + bloc + barre, 0.0, 1.0) * (1.0 - proj);`)
-      .replace("#include <roughnessmap_fragment>", "float roughnessFactor = mix(mix(roughness, 0.55, mat0), 0.05, verre);")
-      .replace("#include <metalnessmap_fragment>", "float metalnessFactor = metalness * (1.0 - clamp(mat0 + verre + noir + plaque, 0.0, 1.0));")
+      .replace("#include <roughnessmap_fragment>", "float roughnessFactor = mix(mix(mix(roughness, 0.55, mat0), 0.05, verre), 0.025, vitre);")
+      .replace("#include <metalnessmap_fragment>", "float metalnessFactor = mix(metalness * (1.0 - clamp(mat0 + verre + noir + plaque, 0.0, 1.0)), 1.0, vitre * (1.0 - clamp(joint + montant, 0.0, 1.0)));")
       .replace("#include <emissivemap_fragment>", `
-          #ifdef USE_FOG
-          totalEmissiveRadiance += vitre * jour * cielBase(normalize(vec3(0.3, 0.12, 0.5))) * vec3(0.20, 0.235, 0.23);
-          #endif
           totalEmissiveRadiance += vec3(1.0, 0.96, 0.88) * (sig * (1.2 + 6.0 * phares) + proj * (0.25 + 7.0 * phares * phares));
           totalEmissiveRadiance += vec3(1.0, 0.020, 0.010) * feu * (2.2 + 4.0 * phares + 14.0 * frein) + vec3(0.30, 0.004, 0.002) * bloc * (0.10 + 0.9 * frein);`)
       .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
@@ -205,8 +195,17 @@ const ModeleVoiture = (() => {
             vec2 gp = (S > 6.0 ? vF.xz : vF.zy) * 62.0, gi = floor(gp), gf = fract(gp) - 0.5; float gh = grain(gi + 5.0), gr = 0.12 + 0.26 * gh; vec2 gd = gf - (vec2(grain(gi), grain(gi + 9.0)) - 0.5) * 0.35;
             float gn = 1.0 - smoothstep(0.30, 0.9, max(fwidth(gp.x), fwidth(gp.y))), gm = smoothstep(gr, gr * 0.5, length(gd)) * step(0.35, gh) * gn * fogNear; normal = normalize(normal + vec3(gd * 2.6, 0.0) * gm); }`)
       .replace("#include <lights_fragment_end>", `#include <lights_fragment_end>
+          if (vitre > 0.01) { // reflet du ciel : net, il se renforce quand on regarde la vitre de biais, avec une ligne d'horizon franche
+            vec3 vw = normalize((vec4(geometryViewDir, 0.0) * viewMatrix).xyz), nw = normalize((vec4(normal, 0.0) * viewMatrix).xyz), rw = reflect(-vw, nw); float fr = 0.035 + 0.965 * pow(1.0 - clamp(dot(vw, nw), 0.0, 1.0), 4.0), hz = smoothstep(0.015, 0.05, rw.y + 0.03 * sin(rw.x * 9.0 + rw.z * 7.0));
+            #ifdef USE_FOG
+            vec3 cv = cielBase(normalize(vec3(rw.x, max(rw.y, 0.05), rw.z)));
+            #else
+            vec3 cv = vec3(0.5);
+            #endif
+            float bande = smoothstep(0.30, 0.36, rw.y + rw.x * 0.22) * (1.0 - smoothstep(0.52, 0.60, rw.y + rw.x * 0.22));
+            reflectedLight.indirectSpecular += vitre * (fr * mix(vec3(0.03), cv, hz) * 0.42 + cv * bande * 0.055 * hz); }
           float occ = mix(0.32, 1.0, smoothstep(0.08, 0.60, Yy)) * (1.0 - 0.75 * trou); reflectedLight.indirectDiffuse *= occ; reflectedLight.indirectSpecular *= mix(occ, 1.0, 0.25) * (1.0 - 0.7 * trou);`);
-      if (avance) s.fragmentShader = s.fragmentShader.replace("#include <clearcoat_normal_fragment_maps>", "clearcoatNormal = normal;").replace("#include <lights_physical_fragment>", "#include <lights_physical_fragment>\n material.clearcoat *= 1.0 - mat0;");
+      if (avance) s.fragmentShader = s.fragmentShader.replace("#include <clearcoat_normal_fragment_maps>", "clearcoatNormal = normal;").replace("#include <lights_physical_fragment>", "#include <lights_physical_fragment>\n material.clearcoat *= (1.0 - mat0) * (1.0 - 0.8 * vitre);");
     };
     m.customProgramCacheKey = () => "voiture" + M.nom + avance; return m;
   }
