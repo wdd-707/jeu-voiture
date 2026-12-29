@@ -58,7 +58,7 @@ const Decor = (() => {
       const tex = affiche(1024, 256, (k, l, h) => { k.fillStyle = f; k.fillRect(0, 0, l, h); k.fillStyle = c; k.globalAlpha = .12; k.beginPath(); k.moveTo(0, h); k.lineTo(l * .38, 0); k.lineTo(l * .56, 0); k.lineTo(l * .18, h); k.fill(); k.globalAlpha = 1; k.font = police(150); k.textAlign = "center"; k.textBaseline = "middle"; k.fillText(t, l / 2, h / 2 + 10, l * .92); });
       const p = new THREE.Mesh(new THREE.BoxGeometry(9, 2.2, .12), [dos, dos, dos, dos, new THREE.MeshStandardMaterial({ map: tex, roughness: .7 }), dos]); p.position.y = 2.3; g.add(p);
       for (const x of [-3.8, 0, 3.8]) { const m = new THREE.Mesh(new THREE.CylinderGeometry(.07, .07, 4.4, 8), metal); m.position.set(x, 1.0, -.12); g.add(m); }
-      g.position.set(q.x, y, q.z); g.rotation.y = q.cap + Math.PI + cote * .55; g.traverse(m => { m.castShadow = true; m.receiveShadow = true; m.layers.enable(1); }); scene.add(g);
+      g.position.set(q.x, y, q.z); g.rotation.y = q.cap + Math.PI + cote * .55; g.traverse(m => { m.castShadow = true; m.receiveShadow = true; m.layers.enable(1); }); scene.add(g); bannieres.push(g);
       for (const k of [-3.8, -1.9, 0, 1.9, 3.8]) Vegetation.ajouterObstacle({ x: q.x + Math.cos(g.rotation.y) * k, z: q.z - Math.sin(g.rotation.y) * k, r: .3 });
     });
 
@@ -67,7 +67,8 @@ const Decor = (() => {
     const T = new THREE.InstancedMesh(pneu, noir, pos.length), col = new THREE.Color();
     pos.forEach(([p, y], n) => { o.position.set(p.x, Terrain.relief(p.x, p.z) + .14 + y * .27, p.z); o.rotation.set(0, n, 0); o.updateMatrix(); T.setMatrixAt(n, o.matrix); T.setColorAt(n, y === 1 ? col.setRGB(28, 27, 25) : col.setRGB(1, 1, 1)); if (!y) Vegetation.ajouterObstacle({ x: p.x, z: p.z, r: .48, masse: 70, surChoc: (dx, dz, v) => { for (let k = 0; k < 3; k++) { const m = new THREE.Matrix4(), i = n + k; T.getMatrixAt(i, m); const a = (Math.random() - .5) * 1.1, X = dx * Math.cos(a) - dz * Math.sin(a), Z = dx * Math.sin(a) + dz * Math.cos(a);
         mobiles.add({ t: 0, base: new THREE.Vector3(p.x, Terrain.relief(p.x, p.z) + .14 + k * .27, p.z), axe: new THREE.Vector3(Z, 0, -X).normalize(), dx: X, dz: Z, v: v * (.55 + k * .22), saut: 1.5 + k * 1.4 + Math.random() * 2, roule: true, poser(M4) { T.setMatrixAt(i, M4.clone().multiply(m)); T.instanceMatrix.needsUpdate = true; } }); } } }); });
-    T.castShadow = T.receiveShadow = true; T.frustumCulled = false; scene.add(T);
+    T.castShadow = T.receiveShadow = true; T.computeBoundingSphere(); T.boundingSphere.radius += 25; scene.add(T); pneus = T;
   }
-  return { creer, animer, renversable };
+  const bannieres = []; let pneus = null; function suivre(camera) { const p = camera.position; if (pneus) pneus.visible = pneus.boundingSphere.distanceToPoint(p) < 260; for (const g of bannieres) g.visible = Math.hypot(g.position.x - p.x, g.position.z - p.z) < 420; }
+  return { creer, animer, suivre, renversable };
 })();

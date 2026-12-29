@@ -148,9 +148,16 @@ const Routes = (() => {
     const t = r.t, dx = x - t.x[i], dz = z - t.z[i], le = dx * t.tx[i] + dz * t.tz[i], fin = !t.ferme && ((i === 0 && le < 0) || (i === t.N - 1 && le > 0)), l = borner(le, -t.pas, t.pas), v = t.m(i + (l > 0 ? 1 : -1)), d = dx * -t.tz[i] + dz * t.tx[i];
     return { r, i, s: i * t.pas + l, d, y: melange(t.y[i], t.y[v], Math.abs(l) / t.pas), distance: fin ? Math.hypot(dx, dz) : Math.min(Math.hypot(dx, dz), Math.abs(d) + (Math.abs(le) > t.pas ? 99 : 0)), bord: (fin ? Math.max(Math.abs(d), r.W + le * (i ? 1 : -1)) : Math.abs(d)) - r.W };
   }
-  function situer(x, z) { let q = null; voisines(x, z, (r, i) => { const p = local(r, i, x, z); if (!q || (p.bord < q.bord - .01 && q.bord > 0)) q = p; }); return q || LOIN; }
+  // Hauteur exacte de la chaussée en un point. Près d'une route prioritaire, la rue suit la surface de celle-ci,
+  // pente comprise : les deux chaussées et leurs trottoirs se rejoignent sans marche.
+  function surface(r, i, x, z, y = local(r, i, x, z).y) {
+    if (r.rang < 2) return y; let l = null; voisines(x, z, (o, k) => { if (o.rang > 0 && o.rang < r.rang) (l ||= []).push(o, k); }); if (!l) return y;
+    let S = 0, H = 0, libre = 1; for (let n = 0; n < l.length; n += 2) { const o = l[n], p = local(o, l[n + 1], x, z), b = p.bord - o.LT; if (b > 13 || p.distance > 60) continue; const e = lisse(0, 13, b), w = (1 - e) / Math.max(e, 1e-4); S += w; H += w * surface(o, l[n + 1], x, z, p.y); libre *= e; if (b <= 0) return surface(o, l[n + 1], x, z, p.y); }
+    return S ? melange(H / S, y, libre) : y;
+  }
+  function situer(x, z) { let q = null; voisines(x, z, (r, i) => { const p = local(r, i, x, z); if (!q || (p.bord < q.bord - .01 && q.bord > 0)) q = p; }); if (!q) return LOIN; if (z < -780 && q.r.rang > 1 && q.bord < 12) q.y = surface(q.r, q.i, x, z, q.y); return q; }
 
-  return { liste, circuit, nord, rive, voisines, local, situer, S_SORTIE, S_RETOUR, S_VILLE, S_PONT };
+  return { liste, circuit, nord, rive, voisines, local, surface, situer, S_SORTIE, S_RETOUR, S_VILLE, S_PONT };
 })();
 
 // ---------- Les parcours de course ----------

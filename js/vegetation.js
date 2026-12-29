@@ -210,6 +210,8 @@ const Vegetation = (() => {
   }
 
   // ---------- Matériaux ----------
+  const Q = { arbres: 50, loin: 230, allege: 1 }; // distances du réglage choisi, et part gardée par l'allègement automatique
+  function alleger(f) { if (f !== Q.allege) { Q.allege = f; rafraichir = true; } }
   const PRES = { value: 50 }, MI = { value: 110 }, LOIN = { value: 230 }; // frontières : modèle complet, modèle allégé, image
   const couper = (s, test) => { s.uniforms.pres = PRES; s.uniforms.mi = MI; s.uniforms.loin = LOIN; s.vertexShader = s.vertexShader.replace("void main() {", "uniform float pres, mi, loin; void main() { float eloi = distance(instanceMatrix[3].xz, cameraPosition.xz);").replace("#include <project_vertex>", `#include <project_vertex>\n if (${test}) gl_Position = vec4(0.0, 0.0, -2.0, 1.0);`); };
   function feuillage(map, niveau = -1, neige = 0) {
@@ -280,12 +282,12 @@ const Vegetation = (() => {
   function paquets(liste) { const p = new Map(); for (const o of liste) { const nord = o.z < -545, T = nord ? 512 : 256, c = nord + "," + Math.floor(o.x / T) + "," + Math.floor(o.z / T); if (!p.has(c)) p.set(c, []); p.get(c).push(o); } return p.values(); }
   // Un paquet trop lointain pour être distingué dans la brume n'est pas dessiné. Vu depuis la carte d'origine, rien n'y change.
   const lots = []; function lot(m, liste, max) { const c = m.boundingSphere; lots.push({ m, x: c.center.x, z: c.center.z, r: c.radius, max, nord: liste[0].z < -545 }); }
-  function trier(camera) { const { x, z } = camera.position, sud = z > -545, brume = Math.max(METEO.value, HIVER.value.r); for (const l of lots) l.m.visible = sud && !l.nord || Math.hypot(l.x - x, l.z - z) - l.r < l.max * (1 - .35 * brume); }
+  function trier(camera) { const { x, z } = camera.position, sud = z > -545, brume = Math.max(METEO.value, HIVER.value.r); for (const l of lots) { const d = Math.hypot(l.x - x, l.z - z) - l.r; l.m.visible = (sud && !l.nord || d < l.max * (1 - .35 * brume)) && d < l.max * (.45 + .55 * Q.allege); if (l.miroir ??= l.m.layers.mask & 2) l.m.layers.mask = d < 260 ? 3 : 1; } }
   // Dans le reflet de la route, tous les arbres sont des images : invisible à l'œil, et bien plus rapide.
   function pourReflet(oui) { for (const m of images) m.uniforms.proche.value = oui ? 0 : LOIN.value; }
 
   function creer(rendu, scene, tex, q) {
-    distance = PRES.value = q.arbres; MI.value = q.arbres * 2.2; LOIN.value = q.loin;
+    Q.arbres = q.arbres; Q.loin = q.loin; distance = PRES.value = q.arbres; MI.value = q.arbres * 2.2; LOIN.value = q.loin;
     const ecorce = new THREE.MeshLambertMaterial();
     ecorce.onBeforeCompile = s => { s.uniforms.cE = { value: tex.ecorce.c }; s.vertexShader = s.vertexShader.replace("void main() {", "varying vec2 vU; void main() { vU = uv;");
       s.fragmentShader = s.fragmentShader.replace("void main() {", "varying vec2 vU; uniform sampler2D cE; void main() {").replace("#include <map_fragment>", "vec3 ec = texture2D(cE, vU * vec2(1.0, 0.8)).rgb; ec *= ec; diffuseColor.rgb *= mix(vec3(dot(ec, vec3(0.33))), ec, 0.55) * 0.62;").replace("#include <lights_fragment_end>", "#include <lights_fragment_end>\n reflectedLight.indirectDiffuse += diffuseColor.rgb * ambiance(normalize(inverseTransformDirection(normal, viewMatrix)));"); };
@@ -325,7 +327,7 @@ const Vegetation = (() => {
         const ml = base0.clone(), avant = base0.onBeforeCompile; ml.customProgramCacheKey = () => "loin" + t + base0.customProgramCacheKey();
         ml.onBeforeCompile = (s, r) => { avant && avant(s, r); s.vertexShader = s.vertexShader.replace("#include <project_vertex>", `#include <project_vertex>
           if (distance(instanceMatrix[3].xz, cameraPosition.xz) < ${portee(t).toFixed(1)}) gl_Position = vec4(0.0, 0.0, -2.0, 1.0);`); };
-        for (const l of paquets(objets.filter(o => o.type === t))) { const m = new THREE.InstancedMesh(gLoin, ml, l.length); l.forEach((o, i) => { m.setMatrixAt(i, matrice(o)); m.setColorAt(i, teindre(o)); o.loin = m; o.rang = i; }); m.computeBoundingSphere(); m.boundingSphere.radius += 6; scene.add(m); lot(m, l, t.startsWith("rocher") ? 620 : t.startsWith("arbuste") ? 300 : 480); }
+        for (const l of paquets(objets.filter(o => o.type === t))) { const m = new THREE.InstancedMesh(gLoin, ml, l.length); l.forEach((o, i) => { m.setMatrixAt(i, matrice(o)); m.setColorAt(i, teindre(o)); o.loin = m; o.rang = i; }); m.computeBoundingSphere(); m.boundingSphere.radius += 6; scene.add(m); lot(m, l, t.startsWith("rocher") ? 620 : t.startsWith("arbuste") ? (q.rang ? 170 : 300) : 480); }
       }
     }
     if (q.herbe) creerHerbe(scene, q);
@@ -375,7 +377,7 @@ const Vegetation = (() => {
     if (herbe) { herbe.uniformes.temps.value = temps; const d = camera.getWorldDirection(V(0, 0, 0)); herbe.uniformes.centre.value.copy(camera.position).addScaledVector(d, herbe.uniformes.masque ? 18 : 0); }
     const d3 = camera.getWorldDirection(axe), cap = Math.atan2(d3.x, d3.z);
     if (dernier.distanceTo(camera.position) < 6 && Math.abs(angleCourt(cap - capVu)) < .12 && !rafraichir) return;
-    rafraichir = false; dernier.copy(camera.position); capVu = cap; trier(camera);
+    { const f = Q.allege; PRES.value = Q.arbres * f; MI.value = Q.arbres * 2.2 * f; LOIN.value = Q.loin * (.4 + .6 * f); } rafraichir = false; dernier.copy(camera.position); capVu = cap; trier(camera);
     const sx = Math.sin(cap), cz = Math.cos(cap), demi = Math.min(1.5, Math.atan(Math.tan(camera.fov * Math.PI / 360) * Math.max(1, camera.aspect)) + .30), cosV = Math.cos(demi), R2 = (LOIN.value + 8) ** 2;
     if (!paves) { paves = new Map(); for (const o of objets) { const c = Math.floor(o.x / 96) * 1000 + Math.floor(o.z / 96); if (!paves.has(c)) paves.set(c, []); paves.get(c).push(o); } }
     const liste = [], np = Math.ceil((LOIN.value + 8) / 96), ax = Math.floor(dernier.x / 96), az = Math.floor(dernier.z / 96);
@@ -391,5 +393,5 @@ const Vegetation = (() => {
     const envoyer = (m, c) => { m.count = c; m.visible = c > 0; for (const [a, k] of [[m.instanceMatrix, 16], [m.instanceColor, 3]]) { a.clearUpdateRanges(); if (c) { a.addUpdateRange(0, c * k); a.needsUpdate = true; } } };
     for (const t of TYPES) { for (const m of proches[t] || []) envoyer(m, n[t]); if (niveaux[t]) { niveaux[t].forEach((l, k) => l.forEach(m => envoyer(m, na[t][k]))); for (const m of ombres[t]) { envoyer(m, no[t]); m.vrai = no[t]; m.count = 0; } } }
   }
-  return { dessins: () => [imageSapin(), imageFeuilles()], placer, planter, ajouterObstacle, ajouterBoite, obstacles, creer, suivre, pourReflet, renverser, secouer, animer, objets };
+  return { dessins: () => [imageSapin(), imageFeuilles()], placer, planter, ajouterObstacle, ajouterBoite, obstacles, creer, suivre, alleger, pourReflet, renverser, secouer, animer, objets };
 })();

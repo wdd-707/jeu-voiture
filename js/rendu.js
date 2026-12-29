@@ -97,6 +97,18 @@ class Rendu {
     this.largeur = w; this.hauteur = h;
   }
 
+  // Tous les effets sont compilés pendant le chargement, en parallèle : sinon le jeu se fige en entrant dans une nouvelle région.
+  async preparer(scene, camera) {
+    const r = this.r, avant = r.getRenderTarget(); r.setRenderTarget(this.cible); const l = [r.compileAsync(scene, camera)]; if (this.cReflet) { r.setRenderTarget(this.cReflet); l.push(r.compileAsync(scene, this.camReflet)); } r.setRenderTarget(avant);
+    await Promise.race([Promise.all(l), new Promise(f => setTimeout(f, 45000))]);
+  }
+  // Une image où tout est visible : elle prépare aussi les ombres et envoie les modèles à la carte graphique.
+  chauffer(scene, camera) {
+    const l = []; scene.traverse(o => { if (o.isMesh || o.isPoints || o.isLine) { l.push([o, o.visible, o.count, o.frustumCulled]); o.visible = true; o.frustumCulled = false; if (o.isInstancedMesh) o.count = Math.max(1, Math.min(o.count, 1)); } });
+    const r = this.r, c = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType }), a = r.shadowMap.autoUpdate; r.shadowMap.autoUpdate = true; r.setRenderTarget(c); r.render(scene, camera); r.shadowMap.autoUpdate = false; r.render(scene, this.camReflet); r.shadowMap.autoUpdate = a; r.setRenderTarget(null); c.dispose();
+    for (const [o, v, n, f] of l) { o.visible = v; o.frustumCulled = f; if (o.isInstancedMesh) o.count = n; }
+  }
+
   // Le miroir : une caméra symétrique sous le plan de la route.
   dessinerReflet(scene, camera, v) {
     const c = this.camReflet, n = new THREE.Vector3(Math.sin(v.roulis) * -1, 1, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), v.cap), f = new THREE.Vector3(Math.sin(v.cap), 0, Math.cos(v.cap));
@@ -113,7 +125,9 @@ class Rendu {
 
   image(scene, camera, v, matAuto, dt, temps) {
     const r = this.r, D = (c, m) => Outils.dessiner(r, c, m); r.info.reset(); camera.updateMatrixWorld();
-    if (this.q.reflet && v) this.dessinerReflet(scene, camera, v);
+    // Dans le désert la route est sèche : pas de reflet à calculer.
+    const sec = v && Math.min(Terrain.desert(v.x, v.z), Terrain.desert(v.x + Math.sin(v.cap) * 110, v.z + Math.cos(v.cap) * 110)) > .97; this.nImage = (this.nImage || 0) + 1;
+    if (this.q.reflet && v && !sec && (this.coupe || this.nImage % this.niveau.reflet === 0)) this.dessinerReflet(scene, camera, v);
     r.setRenderTarget(this.cible); r.clear(); r.render(scene, camera);
     let src = this.cible; this.halo.forEach((h, i) => { const u = this.mReduire.uniforms; u.t.value = src.texture; u.px.value.set(1 / src.width, 1 / src.height); u.premier.value = i ? 0 : 1; D(h, this.mReduire); src = h; });
     r.autoClear = false; for (let i = this.halo.length - 1; i > 0; i--) { const u = this.mEtaler.uniforms; u.t.value = this.halo[i].texture; u.px.value.set(1 / this.halo[i].width, 1 / this.halo[i].height); D(this.halo[i - 1], this.mEtaler); } r.autoClear = true;
@@ -124,12 +138,14 @@ class Rendu {
     const n = this.mNet.uniforms; n.t.value = this.cNet.texture; n.px.value.set(1 / this.largeur, 1 / this.hauteur); n.pique.value = this.echelle < .95 ? .45 : .2; D(null, this.mNet);
   }
 
-  // La résolution suit la puissance disponible, par petits pas, sans descendre sous la netteté choisie.
-  regler(nettete) { this.mini = REGLAGES.nettete[nettete] || .8; this.repos = 0; this.plafond = 1; this.echelle = Math.max(this.mini, .9); this.redimensionner(); }
-  surveiller(ips) {
-    const { mini, confort } = REGLAGES.images; let e = this.echelle; this.repos = Math.max(0, (this.repos || 0) - 1);
-    if (ips < mini) { this.plafond = e - .05; this.repos = 25; e -= ips < mini * .75 ? .12 : .06; }
-    else if (ips > confort && (this.repos === 0 || e + .05 <= this.plafond)) e += .05;
-    e = borner(e, this.mini || .8, 1); if (Math.abs(e - this.echelle) > .01) { this.echelle = e; this.redimensionner(); }
+  // Le jeu s'adapte à l'appareil : d'abord la résolution, puis les distances d'affichage. Il remonte quand il y a de la marge.
+  get niveau() { return REGLAGES.allegement[this.rang || 0]; }
+  regler(nettete) { this.mini = REGLAGES.nettete[nettete] || .55; this.stable = 0; this.attente = 4; this.echelle = Math.max(this.mini, .85); this.rang = this.rang ?? this.q.rang ?? 0; this.redimensionner(); }
+  surveiller(part) { // part : images obtenues / images demandées
+    const { mini, confort } = REGLAGES.images, max = REGLAGES.allegement.length - 1; let e = this.echelle, r = this.rang;
+    if (part < mini) { this.stable = 0; this.attente = Math.min(60, this.attente * 2); const fort = part < mini * .7;
+      if (e > .72 && e > this.mini) e -= fort ? .15 : .08; else if (r < max) r += 1; else e -= .08; if (fort && r < max) r += 1; }
+    else if (part > confort && ++this.stable >= this.attente) { this.stable = 0; if (e < .72) e += .06; else if (r > (this.q.rang || 0)) r -= 1; else e += .06; }
+    e = borner(e, this.mini, 1); this.rang = r; if (Math.abs(e - this.echelle) > .01) { this.echelle = e; this.redimensionner(); }
   }
 }

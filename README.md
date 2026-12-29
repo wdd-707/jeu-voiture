@@ -69,6 +69,8 @@ Les navigateurs se connectent directement entre eux (WebRTC). Le serveur public 
 
 Quatre niveaux de qualité, avec les mêmes effets, plus ou moins fins. Le réglage « Netteté » fixe la résolution minimale ; le pourcentage utilisé est affiché en haut à droite.
 
+Le jeu s'adapte à l'appareil : il mesure ses images par seconde, puis baisse d'abord la résolution, ensuite les distances d'affichage (`allegement` dans `js/reglages.js`). Il remonte quand il y a de la marge. Les images par seconde sont limitées à 60 (réglable : 30, 60 ou Max), pour ne pas faire chauffer les téléphones à 120 Hz.
+
 ## Physique des chocs
 
 Chaque voiture est un rectangle rigide de 1400 kg. Un choc est une impulsion appliquée au point de contact : elle change la vitesse et la rotation, et presque toute l'énergie est absorbée (2 à 12 % de rebond). Les cactus, panneaux et pneus sont renversés.

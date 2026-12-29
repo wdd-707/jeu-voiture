@@ -91,8 +91,10 @@ const Terrain = (() => {
     const di = new Float32Array(GX * GZ), ii = new Int32Array(GX * GZ);
     for (const r of [...Routes.liste].reverse()) { if (r === Rc) continue; di.fill(1e9); ii.fill(-1); plusProche(r, r.rue ? 6 : 18, di, ii);
       for (let k = 0; k < di.length; k++) { if (ii[k] < 0) continue; const x = (k % GX) * maille + X0, z = Math.floor(k / GX) * maille + Z0, p = Routes.local(r, ii[k], x, z); proche[k] = Math.min(proche[k], p.distance);
-        const pont = surPont(r, p.s, -3), vi = ville(x, z), a = melange(11, r.W + r.LT - .6, vi), b = melange(melange(64, 30, lisse(60, 10, Math.max(PONT.s0 - p.s, p.s - PONT.s1) + (r === Rn ? 0 : 1e4))), r.W + r.LT + 3.4, vi); if (pont) continue;
-        const f = 1 - lisse(a, b, p.distance), garde = lisse(8, 14, cirque[k]); grille[k] = melange(grille[k], p.y - .3, f * garde); } }
+        const pont = surPont(r, p.s, -3), vi = ville(x, z), a = melange(11, r.W + r.LT + .4, vi), b = melange(melange(64, 30, lisse(60, 10, Math.max(PONT.s0 - p.s, p.s - PONT.s1) + (r === Rn ? 0 : 1e4))), r.W + r.LT + 11, vi); if (pont) continue; if (vi > 0 && r.rang > 1) p.y = Routes.surface(r, ii[k], x, z, p.y);
+        const f = 1 - lisse(a, b, p.distance), garde = lisse(8, 14, cirque[k]); grille[k] = melange(grille[k], p.y - .3 + .1 * vi + (r.LT > 2 ? .32 : .26) * vi * lisse(r.LT - 1.5, r.LT - .2, p.bord), f * garde); } }
+    // Là où deux rues se touchent, le terrain reste sous les deux.
+    for (let gz = 0; gz < GZ; gz++) for (let gx = 0; gx < GX; gx++) { const x = gx * maille + X0, z = gz * maille + Z0; if (z > -780 || loinVille(x, z) > 60) continue; const k = gz * GX + gx; Routes.voisines(x, z, (r, i) => { const p = Routes.local(r, i, x, z); if (p.bord < r.LT) grille[k] = Math.min(grille[k], Routes.surface(r, i, x, z, p.y) - .2 + (r.LT > 2 ? .32 : .26) * lisse(r.LT - 1.5, r.LT - .2, p.bord)); }); }
     // 4. Sous le pont, le terrain ne dépasse jamais du tablier.
     for (let gz = 0; gz < GZ; gz++) for (let gx = 0; gx < GX; gx++) { const x = gx * maille + X0, z = gz * maille + Z0; if (Math.abs(x + 438) > 24 || z > -690 || z < -965) continue; const p = Routes.nord.situer(x, z, -1); if (surPont(Rn, p.s, -2) && Math.abs(p.d) < 16) { const k = gz * GX + gx; grille[k] = Math.min(grille[k], p.y - 2.2 - 3.5 * lisse(0, 14, Math.min(p.s - PONT.s0, PONT.s1 - p.s))); } }
     Piste.preparer((x, z) => 1 - .34 * neige(x, z));
@@ -104,6 +106,22 @@ const Terrain = (() => {
     const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, k = j * nx + i;
     return u + v < 1 ? g[k] + (g[k + 1] - g[k]) * u + (g[k + nx] - g[k]) * v
       : g[k + nx + 1] + (g[k + nx] - g[k + nx + 1]) * (1 - u) + (g[k + 1] - g[k + nx + 1]) * (1 - v);
+  }
+  // Met le terrain à niveau sous un bâtiment (rectangle orienté), avec un talus autour. Les rues et leurs trottoirs ne bougent pas.
+  const fige = new Float32Array(GX * GZ).fill(99); // distance au bâtiment qui a fixé ce point
+  function aplanir(o, y, bord = 1.6, talus = 7) {
+    const s = Math.sin(o.cap), c = Math.cos(o.cap), R = Math.hypot(o.L, o.l) + bord + talus;
+    for (let gz = Math.floor((o.z - R - Z0) / maille); gz <= (o.z + R - Z0) / maille; gz++) for (let gx = Math.floor((o.x - R - X0) / maille); gx <= (o.x + R - X0) / maille; gx++) {
+      if (gx < 0 || gz < 0 || gx >= GX || gz >= GZ) continue; const k = gz * GX + gx, x = gx * maille + X0, z = gz * maille + Z0, dx = x - o.x, dz = z - o.z, e = Math.hypot(Math.max(0, Math.abs(dx * s + dz * c) - o.L), Math.max(0, Math.abs(dx * c - dz * s) - o.l)), q = Routes.situer(x, z), rue = q.bord - q.r.LT; if (rue < -.2) continue;
+      const sous = e <= bord + 1.3; if (sous ? fige[k] < e : fige[k] < 90) continue; grille[k] = melange(y, grille[k], sous ? 0 : lisse(bord + 1.3, bord + talus, e)); if (sous) fige[k] = e;
+    }
+  }
+  // Au bord des trottoirs, le terrain part du niveau du trottoir puis s'en écarte peu à peu : ni butte sur les dalles, ni vide derrière.
+  function border() {
+    for (let gz = 0; gz < GZ; gz++) for (let gx = 0; gx < GX; gx++) { const x = gx * maille + X0, z = gz * maille + Z0; if (z > -780 || loinVille(x, z) > 20) continue; const k = gz * GX + gx, l = [];
+      Routes.voisines(x, z, (r, i) => { const p = Routes.local(r, i, x, z), d = p.bord - r.LT; if (d < 6 && p.distance < 40) l.push([d, Routes.surface(r, i, x, z, p.y), r.LT, p.bord]); });
+      for (const [d, y] of l) if (d >= -.2) { const e = Math.max(0, d); grille[k] = borner(grille[k], y - .02 - .10 * e, y + .07 + .13 * e); }
+      for (const [d, y, LT, b] of l) if (d < 0) grille[k] = Math.min(grille[k], y - .2 + (LT > 2 ? .32 : .26) * lisse(LT - 1.5, LT - .2, b)); }
   }
   const relief = (x, z) => lireGrille(grille, X0, Z0, GX, GZ, x, z); // hauteur du terrain, sans la route
   const reliefAncien = (x, z) => lireGrille(ancienne, -demi, -demi, 2 * demi / maille + 1, 2 * demi / maille + 1, x, z);
@@ -241,8 +259,11 @@ const Terrain = (() => {
       // Trois finesses : les carrés lointains ont 4 puis 16 fois moins de triangles.
       const geos = [1, 2, 4].map(e => { const ind = new Uint32Array((T / e) ** 2 * 6); let n = 0; for (let j = cz; j < cz + T; j += e) for (let i = cx; i < cx + T; i += e) { const k = j * GX + i, b = k + e * GX; ind[n++] = k; ind[n++] = b; ind[n++] = k + e; ind[n++] = k + e; ind[n++] = b; ind[n++] = b + e; }
         const g = new THREE.BufferGeometry(); g.setAttribute("position", P); g.setAttribute("normal", Nn); g.setIndex(new THREE.BufferAttribute(ind, 1)); g.boundingBox = boite; g.boundingSphere = sphere; return g; });
-      const mesh = new THREE.Mesh(geos[0], materiau); mesh.receiveShadow = true; groupe.add(mesh); carres.push({ mesh, geos, x: (cx + T / 2) * maille + X0, z: (cz + T / 2) * maille + Z0 });
+      const mesh = new THREE.Mesh(geos[0], materiau); mesh.receiveShadow = true; groupe.add(mesh); const kb = (cx >> 6) + "," + (cz >> 6); if (!blocs.has(kb)) blocs.set(kb, []); carres.push({ bloc: kb, mesh, geos, x: (cx + T / 2) * maille + X0, z: (cz + T / 2) * maille + Z0 });
     }
+    // Très loin, quatre carrés sont dessinés d'un coup.
+    for (const c of carres) blocs.get(c.bloc).push(c);
+    for (const [k, l] of blocs) { const g = new THREE.BufferGeometry(); g.setAttribute("position", P); g.setAttribute("normal", Nn); const ix = l.flatMap(c => Array.from(c.geos[2].index.array)); g.setIndex(ix); g.boundingBox = l.reduce((b, c) => b.union(c.geos[2].boundingBox), new THREE.Box3()); g.boundingSphere = g.boundingBox.getBoundingSphere(new THREE.Sphere()); const mesh = new THREE.Mesh(g, materiau); mesh.receiveShadow = true; mesh.visible = false; groupe.add(mesh); blocs.set(k, { l, mesh }); }
     // Montagnes lointaines, avec des mailles plus grandes.
     const L = 5600, M = 56, n = Math.round(2 * L / M), av = 28, nz = n + av, p2 = [], i2 = [], n0x = n;
     for (let j = 0; j <= nz; j++) for (let i = 0; i <= n; i++) { const x = i * M - L, z = (j - av) * M - L; p2.push(x, naturel(x, z) - (dedans(x, z, -M) ? 9 : 0), z); }
@@ -257,10 +278,12 @@ const Terrain = (() => {
     groupe.add(new THREE.Mesh(g2, materiau));
     return groupe;
   }
-  let vuX = 1e9, vuZ = 0;
+  let vuX = 1e9, vuZ = 0, finesse = 1; const rubans = [], blocs = new Map(); function alleger(f) { if (f !== finesse) { finesse = f; vuX = 1e9; } }
   function suivre(camera) { // choisit la finesse de chaque carré selon la distance
     const { x, z } = camera.position; if (Math.hypot(x - vuX, z - vuZ) < 24) return; vuX = x; vuZ = z;
-    for (const c of carres) { const d = Math.hypot(c.x - x, c.z - z), g = c.geos[d < 480 ? 0 : d < 950 ? 1 : 2]; if (c.mesh.geometry !== g) c.mesh.geometry = g; }
+    const a = 400 * finesse, b = 820 * finesse; for (const c of carres) { c.d = Math.hypot(c.x - x, c.z - z); const g = c.geos[c.d < a ? 0 : c.d < b ? 1 : 2]; if (c.mesh.geometry !== g) c.mesh.geometry = g; }
+    for (const { l, mesh } of blocs.values()) { mesh.visible = l.every(c => c.d > b); for (const c of l) c.mesh.visible = !mesh.visible; }
+    for (const r of rubans) r.mesh.visible = Math.hypot(r.x - x, r.z - z) < 1300 * finesse;
   }
 
   // Relief très simplifié, visible uniquement dans le reflet de l'eau : sans lui, l'eau montrait le ciel à la place des collines.
@@ -399,7 +422,7 @@ const Terrain = (() => {
   // +1 si l'on approche d'un carrefour prioritaire en avançant, -1 si l'on s'en éloigne : la ligne « cédez le passage » n'est peinte que sur la bonne voie.
   function sensCroisement(r, i) { const t = r.t, bord = j => { let m = 99; Routes.voisines(t.x[j], t.z[j], (o, k) => { if (o.rang < r.rang) m = Math.min(m, Routes.local(o, k, t.x[j], t.z[j]).bord); }); return m; }; return bord(t.m(i + 1)) < bord(t.m(i - 1)) ? 1 : -1; }
   function ruban(r, materiau, groupe) {
-    const t = r.t, N = t.N, w = r.W, orig = r.rang === 0, nL = t.ferme ? N : N - 1, T = 40;
+    const t = r.t, N = t.N, w = r.W, orig = r.rang === 0, nL = t.ferme ? N : N - 1, T = orig ? 40 : 80;
     const C = orig ? [[-TALUS, -0.75], [-BORD, -0.03], [-W, 0], [-3, 0.02], [0, 0.03], [3, 0.02], [W, 0], [BORD, -0.03], [TALUS, -0.75]]
       : [[-w - 4.4, -.8, 0], [-w - 2.7, -.35, .62], [-w - 1.6, -.12, 1], [-w - .9, -.03, .35], [-w, 0, 0], [-w * .46, .02, 0], [0, .03, 0], [w * .46, .02, 0], [w, 0, 0], [w + .9, -.03, .35], [w + 1.6, -.12, 1], [w + 2.7, -.35, .62], [w + 4.4, -.8, 0]], n = C.length;
     const pos = [], att = [], a2 = [], a3 = [];
@@ -411,17 +434,17 @@ const Terrain = (() => {
       for (const [d0, h, c] of C) { const lim = pont ? w + .5 : vi > .5 ? w + .06 : 99, d = borner(d0, -lim, lim), px = X - t.tz[j] * d, pz = Z + t.tx[j] * d; let tous = 20, prio = 20;
         if (proches.length) Routes.voisines(px, pz, (o, k) => { if (o === r) return; const b = Routes.local(o, k, px, pz).bord; tous = Math.min(tous, b); if (o.rang < r.rang) prio = Math.min(prio, b); });
         const cong = c ? c * bosse * ne * lisse(1.5, 6, tous) * (pont ? 0 : 1) * (1 + .3 * Bruit.valeur(px / 3.1, pz / 3.1, 6)) : 0;
-        pos.push(px, t.y[j] + (d === d0 || Math.abs(d) <= w ? h : -.02) + cong, pz); att.push(d, s, cb[j], des); a2.push(tous, prio, w, ne); a3.push(vi, pas, dep, pont); }
+        pos.push(px, (r.rang > 1 && Z < -780 ? Routes.surface(r, j, px, pz) : t.y[j]) + (d === d0 || Math.abs(d) <= w ? h * (vi > .5 ? lisse(0, 5, prio) : 1) : -.02) + cong, pz); att.push(d, s, cb[j], des); a2.push(tous, prio, w, ne); a3.push(vi, pas, dep, pont); }
     }
-    const base = new THREE.BufferGeometry(), tout = [];
-    for (let i = 0; i < nL; i++) for (let c = 0; c < n - 1; c++) { const a = i * n + c; tout.push(a, a + 1, a + n, a + 1, a + n + 1, a + n); }
+    const base = new THREE.BufferGeometry(), tout = [], debut = [];
+    for (let i = 0; i < nL; i++) for (let c = 0; c < n - 1; c++) { const a = i * n + c; debut[i] ??= tout.length; if (att[a * 4] === att[a * 4 + 4] && att[(a + n) * 4] === att[(a + n) * 4 + 4]) continue; tout.push(a, a + 1, a + n, a + 1, a + n + 1, a + n); } debut[nL] = tout.length; // en ville, les accotements n'existent pas : pas de triangles vides
     base.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); base.setAttribute("route", new THREE.Float32BufferAttribute(att, 4)); base.setAttribute("route2", new THREE.Float32BufferAttribute(a2, 4)); base.setAttribute("route3", new THREE.Float32BufferAttribute(a3, 4)); base.setIndex(tout); base.computeVertexNormals();
     for (let i = 0; i < nL; i += T) {
       const g = new THREE.BufferGeometry(); for (const k of ["position", "normal", "route", "route2", "route3"]) g.setAttribute(k, base.attributes[k]);
-      const f = Math.min(nL, i + T); g.setIndex(tout.slice(i * (n - 1) * 6, f * (n - 1) * 6));
+      const f = Math.min(nL, i + T); g.setIndex(tout.slice(debut[i], debut[f]));
       const boite = new THREE.Box3(); for (let k = i * n; k < (f + 1) * n; k++) boite.expandByPoint(new THREE.Vector3(pos[k * 3], pos[k * 3 + 1], pos[k * 3 + 2]));
       g.boundingBox = boite; g.boundingSphere = boite.getBoundingSphere(new THREE.Sphere());
-      const mesh = new THREE.Mesh(g, materiau); mesh.receiveShadow = true; groupe.add(mesh);
+      const mesh = new THREE.Mesh(g, materiau); mesh.receiveShadow = true; groupe.add(mesh); if (r.rue) rubans.push({ mesh, x: g.boundingSphere.center.x, z: g.boundingSphere.center.z });
     }
   }
 
@@ -451,5 +474,5 @@ const Terrain = (() => {
   function imageHauteurs() { const t = new THREE.DataTexture(grille, GX, GZ, THREE.RedFormat, THREE.FloatType); t.needsUpdate = true; return t; }
   const distanceRoute = (x, z) => proche[iGrille(x, z)], distanceCircuit = (x, z) => cirque[iGrille(x, z)];
 
-  return { X0, Z0, LX, LZ, UV, W, BORD, VILLE, GLACE, PONT, PLATS, solVille, loinVille, PASSAGES, RALENTIS, surPont, flaque, verglas, lireTaches, construire, suivre, relief, reliefAncien, sol, desert, neige, ville, climat, distanceRoute, distanceCircuit, materiauSol, maillageTerrain, maillageReflet, materiauRoute, maillageRoute, creerMasque, imageHauteurs, uniformes };
+  return { X0, Z0, LX, LZ, UV, W, BORD, VILLE, GLACE, PONT, PLATS, aplanir, border, alleger, solVille, loinVille, PASSAGES, RALENTIS, surPont, flaque, verglas, lireTaches, construire, suivre, relief, reliefAncien, sol, desert, neige, ville, climat, distanceRoute, distanceCircuit, materiauSol, maillageTerrain, maillageReflet, materiauRoute, maillageRoute, creerMasque, imageHauteurs, uniformes };
 })();

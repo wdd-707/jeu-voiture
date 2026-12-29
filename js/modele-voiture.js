@@ -214,7 +214,8 @@ const ModeleVoiture = (() => {
   // Couleur constante sur une pièce, pour regrouper plusieurs pièces en un seul maillage.
   function teinter(g, hex) { const c = new THREE.Color(hex), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([c.r, c.g, c.b], i * 3); g.setAttribute("color", new THREE.BufferAttribute(a, 3)); return g.index ? g.toNonIndexed() : g; }
 
-  let pneuS, janteS, pneuG, janteG, etrierG, piecesG = {}, ferG = {};
+  const api = { leger: false }; // leger : carrosserie allégée pour les petites cartes graphiques
+  let pneuS, janteS, pneuL, janteL, pneuG, janteG, etrierG, piecesG = {}, ferG = {};
   function roues() {
     const l = 0.142, R = RAYON, prof = [[.250, -l * .92], [.280, -l * 1.0], [.318, -l * 1.02], [R - .012, -l * .90], [R, -l * .72]];
     for (const r of [-.45, -.15, .15, .45]) prof.push([R, l * (r - .1)], [R - .009, l * (r - .07)], [R - .009, l * (r + .07)], [R, l * (r + .1)]);
@@ -233,10 +234,12 @@ const ModeleVoiture = (() => {
     for (let k = 0; k < 5; k++) j.push(teinter(new THREE.CylinderGeometry(.0075, .0075, .010, 6).rotateZ(Math.PI / 2).translate(.098, .040, 0).rotateX(k * 1.2566), 0x33363a));
     j.push(teinter(new THREE.CylinderGeometry(.178, .178, .024, 44).rotateZ(Math.PI / 2).translate(.012, 0, 0), 0x55585a), teinter(new THREE.CylinderGeometry(.090, .090, .036, 28).rotateZ(Math.PI / 2).translate(.012, 0, 0), som));
     janteG = THREE.mergeGeometries(j).scale(1.05, 1.078, 1.078);
-    pneuS = new THREE.LatheGeometry([[.250, -l], [.318, -l], [R, -l * .72], [R, l * .72], [.318, l], [.250, l]].map(p => new THREE.Vector2(...p)), 22).rotateZ(Math.PI / 2);
+    pneuS = new THREE.LatheGeometry([[.250, -l], [.318, -l], [R, -l * .72], [R, l * .72], [.318, l], [.250, l]].map(p => new THREE.Vector2(...p)), 16).rotateZ(Math.PI / 2);
     const js = [teinter(new THREE.CylinderGeometry(.215, .215, .02, 22).rotateZ(Math.PI / 2).translate(.03, 0, 0), 0x2a2c2e), teinter(new THREE.TorusGeometry(.228, .012, 4, 22).rotateY(Math.PI / 2).translate(.112, 0, 0), met)];
     for (let k = 0; k < 10; k++) js.push(teinter(new THREE.BoxGeometry(.02, .2, .034).translate(.085, .125, 0).rotateX(k / 10 * Math.PI * 2), met));
     janteS = THREE.mergeGeometries(js).scale(1.05, 1.078, 1.078);
+    // De loin : un pneu et un disque, sans branches.
+    pneuL = new THREE.LatheGeometry([[.250, -l], [R, -l], [R, l], [.250, l]].map(p => new THREE.Vector2(...p)), 10).rotateZ(Math.PI / 2); janteL = teinter(new THREE.CylinderGeometry(.262, .262, .02, 10).rotateZ(Math.PI / 2).translate(.105, 0, 0), 0x5a5e61);
     etrierG = new THREE.TorusGeometry(.158, .030, 8, 14, 1.0).scale(1, 1, 1.5).rotateY(Math.PI / 2).rotateX(-.5).translate(.020, 0, 0);
   }
   function pieces(M) { // éléments noirs et métalliques ajoutés à la carrosserie
@@ -284,7 +287,7 @@ const ModeleVoiture = (() => {
   function creer(modele, couleur, avance = true) {
     if (!pneuG) roues();
     const M = MODELES[modele] || MODELES[0], C = COULEURS[couleur] || COULEURS[0];
-    if (avance) M.fin ||= carrosserie(M, 150, 96, 34, true); M.moyen ||= carrosserie(M, 70, 48, 16, true); M.simple ||= carrosserie(M, 34, 20, 6, false);
+    if (avance) M.fin ||= api.leger ? carrosserie(M, 104, 66, 24, true) : carrosserie(M, 150, 96, 34, true); M.moyen ||= carrosserie(M, 70, 48, 16, true); M.simple ||= carrosserie(M, 34, 20, 6, false);
     piecesG[M.nom] ||= pieces(M); ferG[M.nom] ||= retros(M);
     partages.pneu ||= new THREE.MeshStandardMaterial({ color: 0x0c0c0d, roughness: 0.86 });
     partages.jante ||= new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.9, roughness: 0.30 });
@@ -334,20 +337,20 @@ const ModeleVoiture = (() => {
     const modeles = T.map((M, k) => { const mes = liste.filter(v => v.modele === k); if (!mes.length) return null; const blanc = { c: 0xffffff, m: .45 }, fin = materiauCarrosserie(M, blanc, etat, true), std = materiauCarrosserie(M, blanc, etat, false), c = mes.length;
       const simple = M.simple ||= carrosserie(M, 34, 20, 6, false), loin = carrosserie(M, 16, 12, 3, false);
       return { M, mes, pres: lot(M.moyen ||= carrosserie(M, 70, 48, 16, true), fin, Math.min(c, 12), { couleur: true }), mi: lot(simple, std, c, { couleur: true, reflet: true }), loin: lot(loin, std, c, { couleur: true }), pieces: lot(piecesG[M.nom] ||= pieces(M), noir, Math.min(c, 30)), retro: lot(ferG[M.nom] ||= retros(M), retroM, Math.min(c, 40)), ombre: lot(loin, vide, Math.min(c, 40), { ombre: true }) }; }).filter(Boolean);
-    const rp = lot(pneuG, pneu, 80), rj = lot(janteG, metal, 80), re = lot(etrierG, etr, 80), sp = lot(pneuS, pneu, n * 4), sj = lot(janteS, metal, n * 4), so = lot(new THREE.PlaneGeometry(2.84, 5.3).rotateX(-Math.PI / 2).translate(0, .035, 0), sol, n); so.receiveShadow = false;
+    const rp = lot(pneuG, pneu, 80), rj = lot(janteG, metal, 80), re = lot(etrierG, etr, 80), sp = lot(pneuS, pneu, n * 4), sj = lot(janteS, metal, n * 4), lp = lot(pneuL, pneu, n * 4), lj = lot(janteL, metal, n * 4), so = lot(new THREE.PlaneGeometry(2.84, 5.3).rotateX(-Math.PI / 2).translate(0, .035, 0), sol, n); so.receiveShadow = false;
     const q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, "YXZ"), un = new THREE.Vector3(1, 1, 1), col = new THREE.Color(), R = M4();
     for (const m of modeles) for (const v of m.mes) { v.M = M4().compose(new THREE.Vector3(v.x, v.y, v.z), q.setFromEuler(e.set(-(v.tangage || 0), v.cap, v.roulis || 0)), un); v.roues = []; for (const [z, av] of [[AV, 1], [AR, 0]]) for (const s of [-1, 1]) v.roues.push(v.M.clone().multiply(M4().makeRotationY((s < 0 ? Math.PI : 0) + (av ? v.braque || 0 : 0)).setPosition(s * (courbe(m.M.large, z) - .128), RAYON, z))); }
-    let vx = 1e9, vz = 0, vc = 9;
+    const parc = { portee: 330 }; let vx = 1e9, vz = 0, vc = 9;
     function suivre(camera) {
       const { x, z } = camera.position, d3 = camera.getWorldDirection(un.clone()), cap = Math.atan2(d3.x, d3.z); if (Math.hypot(x - vx, z - vz) < 1.6 && Math.abs(angleCourt(cap - vc)) < .1) return; vx = x; vz = z; vc = cap;
       etat.phares.value = .10 + .28 * Math.max(METEO.value, HIVER.value.r); for (const l of lots) l.count = 0; const mettre = (l, M, c) => { if (l.count >= l.instanceMatrix.count) return false; l.setMatrixAt(l.count, M); if (c !== undefined) l.setColorAt(l.count, col.setHex(c)); l.count++; return true; };
-      for (const m of modeles) { const vus = []; for (const v of m.mes) { v.d = Math.hypot(v.x - x, v.z - z); if (v.d < 330) vus.push(v); } vus.sort((a, b) => a.d - b.d);
+      for (const m of modeles) { const vus = []; for (const v of m.mes) { v.d = Math.hypot(v.x - x, v.z - z); if (v.d < parc.portee) vus.push(v); } vus.sort((a, b) => a.d - b.d);
         for (const v of vus) { if (v.d < 62) mettre(m.ombre, v.M); if (v.d > 9 && ((v.x - x) * d3.x + (v.z - z) * d3.z) / v.d < .15) continue; // derrière la caméra : seule l'ombre compte
           if (v.d < 15 && mettre(m.pres, v.M, v.teinte)) { } else mettre(v.d < 75 ? m.mi : m.loin, v.M, v.teinte); if (v.d < 48) mettre(m.pieces, v.M); if (v.d < 90) mettre(m.retro, v.M); if (v.d < 120) mettre(so, v.M);
-          for (const r of v.roues) if (v.d < 14 && rp.count < 80) { mettre(rp, r); mettre(rj, r); mettre(re, r); } else if (v.d < 140) { mettre(sp, r); mettre(sj, r); } } }
+          for (const r of v.roues) if (v.d < 14 && rp.count < 80) { mettre(rp, r); mettre(rj, r); mettre(re, r); } else if (v.d < 34) { mettre(sp, r); mettre(sj, r); } else if (v.d < 160) { mettre(lp, r); mettre(lj, r); } } }
       for (const l of lots) { l.visible = l.count > 0; if (l.count) { l.instanceMatrix.clearUpdateRanges(); l.instanceMatrix.addUpdateRange(0, l.count * 16); l.instanceMatrix.needsUpdate = true; if (l.instanceColor) l.instanceColor.needsUpdate = true; } }
     }
-    return { suivre, liste, noms: T.map(m => m.nom) };
+    return Object.assign(parc, { suivre, liste, noms: T.map(m => m.nom) });
   }
-  return { creer, creerParc, MODELES, VILLE, COULEURS, TEINTES };
+  return Object.assign(api, { creer, creerParc, MODELES, VILLE, COULEURS, TEINTES });
 })();
