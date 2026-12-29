@@ -22,7 +22,7 @@
   }
   function retour() { if (visible($("studio"))) { $("fermerStudio").click(); return; } if (visible($("pause"))) return; const b = [...document.querySelectorAll("#menu .retour:not(.fort)")].find(visible); if (b) b.click(); }
   const FLECHES = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
-  addEventListener("keydown", e => { if (!cadre()) return; const f = FLECHES[e.code], saisie = e.target.tagName === "INPUT" || e.target.tagName === "SELECT"; if (f && !(saisie && (f[0] || e.target.tagName === "SELECT"))) { e.preventDefault(); aller(...f); } else if (e.code === "Escape") { if (saisie) e.target.blur(); retour(); } else if (e.code === "Enter" && e.target.id === "code") $("rejoindre").click(); });
+  addEventListener("keydown", e => { if (!cadre() || Radio.ouverte) return; const f = FLECHES[e.code], saisie = e.target.tagName === "INPUT" || e.target.tagName === "SELECT"; if (f && !(saisie && (f[0] || e.target.tagName === "SELECT"))) { e.preventDefault(); aller(...f); } else if (e.code === "Escape") { if (saisie) e.target.blur(); retour(); } else if (e.code === "Enter" && e.target.id === "code") $("rejoindre").click(); });
   let tenu = {}, prochain = 0; setInterval(() => { // manette : croix ou stick gauche, A pour valider, B pour revenir
     const m = navigator.getGamepads && [...navigator.getGamepads()].find(g => g && g.mapping === "standard"); if (!m) return; if (!cadre()) { tenu = { 0: true, 1: true }; return; }
     const p = i => m.buttons[i] && m.buttons[i].pressed, x = p(14) || m.axes[0] < -.55 ? -1 : p(15) || m.axes[0] > .55 ? 1 : 0, y = p(12) || m.axes[1] < -.55 ? -1 : p(13) || m.axes[1] > .55 ? 1 : 0, t = performance.now();

@@ -14,7 +14,10 @@
 
   ModeleVoiture.leger = nomQ === "bas";
   let rendu; const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(55, 1, 0.4, 9000);
-  async function etape(t, a, f) { $("etape").textContent = t; $("avance").style.width = a + "%"; $("pourcent").textContent = a + " %"; await souffler(); await souffler(); return f(); }
+  // La traînée avance déjà vers l'étape suivante pendant que la page travaille : l'animation est confiée à la carte graphique, elle ne se fige pas.
+  const peindre = () => Promise.race([new Promise(r => requestAnimationFrame(() => setTimeout(r, 0))), new Promise(r => setTimeout(r, 80))]), PALIERS = [0, 8, 22, 38, 50, 60, 72, 78, 82, 90, 94, 100];
+  async function etape(t, a, f) { const b = PALIERS[PALIERS.indexOf(a) + 1] || 100; $("etape").textContent = t; $("pourcent").textContent = a; $("avance").style.transform = `translateX(${a + (b - a) * .8 - 100}%)`; await peindre(); await peindre(); return f(); }
+  { const i = new Image(); i.src = `assets/ouverture/${innerWidth > innerHeight ? "plan" : "haut"}1.webp`; await Promise.race([i.decode().catch(() => {}), new Promise(r => setTimeout(r, 1500))]); $("chargement").classList.add("ouvre"); await peindre(); } // la première image est là avant de commencer le travail
   try { rendu = new Rendu($("jeu"), q); } catch (e) { console.error(e); $("etape").textContent = "La 3D n'a pas pu démarrer. Active l'accélération matérielle dans les réglages du navigateur, puis recharge la page."; return; }
   try { await Promise.race([Promise.all(["500", "600", "italic 700", "italic 900"].map(p => document.fonts.load(p + " 20px 'Barlow Condensed'"))), new Promise(r => setTimeout(r, 1500))]); } catch {}
 
@@ -46,12 +49,12 @@
   let lieu = null;
   function demarrer(c) { // c : { mode: "course" | "libre", parcours, depart, tours, voitures }
     config = c; vider(); mode = c.mode; Piste.choisir(c.parcours); Interface.dessinerFond(c.mode === "libre"); lieu = null; tours = c.tours; c.voitures.forEach((d, n) => ajouter(d, n)); if (mode === "libre" && DEPARTS[c.depart]) { const [t, s] = DEPARTS[c.depart](); participants.forEach((p, n) => { if (!p.v.placer) return; p.v.placer(s - grille(n)[0] * -1 * (n ? 1 : 0), grille(n)[1] * (n ? 1 : .9), t); Object.assign(p.avant, { x: p.v.x, y: p.v.y, z: p.v.z, cap: p.v.cap }); }); } chrono = 0; tFini = 0; etat = mode === "libre" ? "course" : "compte"; compte = 4.2; dernierBip = 9;
-    $("menu").hidden = true; $("pause").hidden = true; Interface.balayer(); Radio.enJeu(true); $("tableau").hidden = false; $("boutons").hidden = false; $("place").hidden = $("classement").hidden = mode === "libre"; $("chronos").hidden = false; enPause = false; Commandes.enJeu = true; Commandes.toutRelacher(); document.activeElement && document.activeElement.blur(); placerCamera(1); rendu.coupe = true; $("compte").textContent = "";
+    $("menu").hidden = true; $("pause").hidden = true; Interface.balayer(); Radio.enJeu(true); rendu.vitrine(false); $("tableau").hidden = false; $("boutons").hidden = false; $("place").hidden = $("classement").hidden = mode === "libre"; $("chronos").hidden = false; enPause = false; Commandes.enJeu = true; Commandes.toutRelacher(); document.activeElement && document.activeElement.blur(); placerCamera(1); rendu.coupe = true; $("compte").textContent = "";
     if (mode === "libre") message("La carte est à toi : quitte la route quand tu veux", 4);
   }
   let compte = 0, dernierBip = 9;
   function menu(v = "accueil") {
-    etat = "menu"; mode = "menu"; Radio.enJeu(false); vider(); Piste.choisir("origine"); ajouter({ id: 0, ...profil, type: "moi" }, 0); moi.v.placer(26, 1.2); $("tableau").hidden = $("boutons").hidden = $("pause").hidden = true; Commandes.enJeu = false; enPause = false; $("compte").textContent = ""; message(""); volet(v); placerCamera(1); rendu.coupe = true;
+    etat = "menu"; mode = "menu"; Radio.enJeu(false); vider(); Piste.choisir("origine"); ajouter({ id: 0, ...profil, type: "moi" }, 0); moi.v.placer(26, 1.2); $("tableau").hidden = $("boutons").hidden = $("pause").hidden = true; Commandes.enJeu = false; enPause = false; $("compte").textContent = ""; message(""); volet(v); rendu.vitrine(true); placerCamera(1); rendu.coupe = true;
   }
 
   // ---------- Menus ----------
@@ -199,26 +202,34 @@
     if (s.manque && moi.fini === null) message("Point de passage manqué : appuie sur R pour y revenir", 1);
   }
   function alleger() { const n = rendu.niveau; Ville.alleger(n); Vegetation.alleger(n.arbres); Terrain.alleger(n.sol); }
-  alleger(); let prochaine = 0, repit = 2, cadence = stock.lire("cadence", 60); choix("cadence", [[30, "30"], [60, "60"], [240, "Max"]], cadence, v => { stock.ecrire("cadence", v); cadence = v; });
+  alleger(); let lentMenu = 0, prochaine = 0, repit = 2, cadence = stock.lire("cadence", 60); choix("cadence", [[30, "30"], [60, "60"], [240, "Max"]], cadence, v => { stock.ecrire("cadence", v); cadence = v; });
   function image(t) {
     if (!manuel) requestAnimationFrame(image); if (manuel) return;
     // Pas plus d'images que demandé : un écran à 120 Hz ferait chauffer l'appareil pour rien. Le menu et la pause se contentent de 30.
     const voulu = etat === "menu" || enPause ? Math.min(REGLAGES.images.menu, cadence) : cadence; if (t < prochaine - 2.5) return; prochaine = Math.max(prochaine + 1000 / voulu, t - 4);
     const dt = Math.min(.1, Math.max(0, (t - avant) / 1000)); avant = t; if (manuel) return; dessiner(avancer(Radio.temps(dt))); nImages++;
     if (t - depuis > 1000) { const ips = nImages * 1000 / (t - depuis); $("ips").textContent = `${Math.round(ips)} images/s · netteté ${Math.round(rendu.echelle * 100)} %${rendu.rang ? " · allégé " + rendu.rang : ""} · ${{ bas: "bas", moyen: "moyen", eleve: "élevé", ultra: "ultra" }[nomQ]} · v${REGLAGES.version}`; if (!document.hidden && t - depuis < 2500) {
-        if (etat !== "menu" && !enPause && --repit < 0) { rendu.surveiller(ips / Math.min(cadence, 60)); alleger(); } if (etat === "menu" || enPause) repit = 2; lenteur = ips < 27 && rendu.echelle <= rendu.mini + .01 ? lenteur + 1 : 0;
+        if (etat !== "menu" && !enPause && --repit < 0) { rendu.surveiller(ips / Math.min(cadence, 60)); alleger(); } if (etat === "menu" || enPause) repit = 2; if (etat === "menu") { lentMenu = ips < 21 ? lentMenu + 1 : 0; if (lentMenu === 3) rendu.sansVitrine(); } lenteur = ips < 27 && rendu.echelle <= rendu.mini + .01 ? lenteur + 1 : 0;
         if (lenteur === 6 && voulue === "auto" && nomQ !== "bas") message("Le jeu est lent ici : tu peux choisir Netteté > Fluidité dans les réglages", 5);
       } nImages = 0; depuis = t; }
   }
   // Onglet caché pendant une partie entre amis : le jeu continue au ralenti pour ne pas bloquer les autres.
   setInterval(() => { if (document.hidden && reseau.pair && etat !== "menu") { const t = performance.now(); let d = Math.min(1.5, (t - avant) / 1000); avant = t; while (d > 0) { avancer(Math.min(.1, d)); d -= .1; } } }, 250);
 
-  Radio.installer({ son, peut: () => etat !== "menu" && !enPause && !Radio.studio, enPartie: () => etat !== "menu", pause: o => pause(o), ralenti: () => !reseau.pair });
+  Radio.installer({ son, peut: () => !enPause && !Radio.studio && $("chargement").hidden, enPartie: () => etat !== "menu", pause: o => pause(o), ralenti: () => !reseau.pair });
   menu(); await etape("Derniers réglages", 94, async () => {
     const essais = ModeleVoiture.MODELES.flatMap((_, k) => [true, false].map(m => ModeleVoiture.creer(k, 0, m))); for (const e of essais) scene.add(e.groupe); // les voitures de course, pour préparer leurs effets
     await rendu.preparer(scene, camera); rendu.chauffer(scene, camera); for (const e of essais) scene.remove(e.groupe);
    rendu.image(scene, camera, moi.v, moi.vue.groupe.matrixWorld, 0, 0); dessiner(1e-3); });
-  $("avance").style.width = "100%"; $("chargement").style.opacity = 0; setTimeout(() => { $("chargement").hidden = true; }, 700);
+  // Écran titre : on entre d'un geste. Ce geste donne aussi au navigateur le droit de jouer la radio dès le menu.
+  $("avance").style.transform = "none"; $("pourcent").textContent = 100; $("etape").textContent = "Prêt";
+  const reveil = () => { son.demarrer(); Radio.demarrer(); }; for (const n of ["click", "keydown"]) addEventListener(n, reveil, { once: true });
+  if (!params.has("direct")) {
+    $("chargement").classList.add("pret"); $("entrer").hidden = false; $("menu").hidden = true;
+    await new Promise(ok => { const z = $("chargement"), touche = e => { if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.key === "Tab" || /^(F\d+|Shift|Control|Alt|Meta|AudioVolume.*)$/.test(e.key)) return; e.preventDefault(); e.stopImmediatePropagation(); reveil(); fin(); }, manette = setInterval(() => { if (navigator.getGamepads && [...navigator.getGamepads()].some(g => g && g.buttons.some(b => b.pressed))) fin(); }, 60), fin = () => { clearInterval(manette); removeEventListener("keydown", touche, true); z.onclick = null; ok(); }; addEventListener("keydown", touche, true); z.onclick = fin; });
+    son.tic("depart");
+  }
+  $("chargement").classList.add("part"); setTimeout(() => { $("chargement").hidden = true; }, 900); $("menu").hidden = false; volet("accueil");
   const invite = (params.get("partie") || "").toUpperCase(); if (invite) { volet("amis"); $("code").value = invite; $("amis").querySelector("p").textContent = "Un ami t'invite. Choisis ton nom, puis clique sur Rejoindre."; }
   avant = performance.now(); requestAnimationFrame(image);
 

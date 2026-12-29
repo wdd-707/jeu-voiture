@@ -41,7 +41,7 @@ La mini-carte tourne avec la voiture ; on peut la rendre fixe dans « Réglages 
 
 ## Radio
 
-Bouton « Radio » de l'accueil, de la pause ou des réglages : cinq chaînes de départ, jusqu'à neuf en tout, avec leur nom, leur icône et leurs musiques (MP3, M4A, OGG, WAV). Les fichiers restent dans le navigateur de l'appareil : ils ne sont ni envoyés, ni présents dans ce dépôt.
+La radio joue dans les menus comme sur la route. Bouton « Radio » de l'accueil, de la pause ou des réglages : cinq chaînes de départ, jusqu'à neuf en tout, avec leur nom, leur icône et leurs musiques (MP3, M4A, OGG, WAV). Les fichiers restent dans le navigateur de l'appareil : ils ne sont ni envoyés, ni présents dans ce dépôt.
 
 ## Installer sur téléphone
 
@@ -106,6 +106,10 @@ Chaque voiture est un rectangle rigide de 1400 kg. Un choc est une impulsion app
 - [x] Parties entre amis
 - [x] Extension : pont, pays enneigé et ville
 - [ ] Une voiture qui apprend à conduire seule
+
+## Images d'ouverture
+
+`assets/ouverture/` et `assets/vues/` sont des photos prises dans le jeu en qualité ultra. L'adresse `?direct` saute l'écran titre (pratique pour les essais).
 
 ## Licences
 

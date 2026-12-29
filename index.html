@@ -13,18 +13,24 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Grand Virage">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <link rel="stylesheet" href="css/style.css?v=17">
+  <link rel="preload" as="image" href="assets/ouverture/plan1.webp" media="(orientation: landscape)">
+  <link rel="preload" as="image" href="assets/ouverture/haut1.webp" media="(orientation: portrait)">
+  <link rel="stylesheet" href="css/style.css?v=18">
 </head>
 <body>
   <canvas id="jeu"></canvas>
 
   <section id="chargement">
-    <div class="photo vue-ville"></div>
-    <div class="contenu"><h1><span>Grand</span> <span>Virage</span></h1><div class="barre"><i id="avance"></i></div><p><b id="pourcent">0 %</b> <span id="etape">Préparation</span></p></div>
+    <div class="plans"><i></i><i></i><i></i></div><div class="averse"><i></i><i></i></div><div class="ombre"></div>
+    <h1><span>Grand</span> <span>Virage</span></h1>
+    <button id="entrer" hidden><b>Commencer</b><small class="clavier">Appuie sur une touche</small><small class="doigts">Touche l'écran</small></button>
+    <p id="charge"><span id="etape">Préparation</span><b><span id="pourcent">0</span><i>%</i></b></p>
+    <div class="trainee"><i id="avance"><u></u></i></div>
+    <div class="phares"></div>
   </section>
 
   <section id="menu" hidden>
-    <header id="marque"><h1><span>Grand</span> <span>Virage</span></h1><div class="outils"><button id="boutonRadio" data-radio aria-label="Radio"><span class="ondes"><i></i><i></i><i></i><i></i></span><b>Radio</b></button><button id="pilote" data-aller="garage"><i></i><b></b><span></span></button></div></header>
+    <header id="marque"><h1><span>Grand</span> <span>Virage</span></h1><div class="outils"><div id="lecteur"><button id="boutonRadio" aria-label="Radio"><span class="embleme"></span><span class="ondes"><i></i><i></i><i></i><i></i></span><span class="texte"><b>Radio</b><small></small></span><span class="niveaux"><i></i><i></i><i></i><i></i><i></i></span></button><button id="radioSuivant" aria-label="Musique suivante" hidden></button></div><button id="pilote" data-aller="garage"><i></i><b></b><span></span></button></div></header>
 
     <nav id="accueil">
       <button class="tuile course" data-aller="solo"><i class="photo vue-desert"></i><span class="texte"><b>Course</b><span>Contre l'ordinateur, sur 3 parcours</span></span></button>
@@ -163,32 +169,32 @@
   </div>
 
   <!-- L'ordre compte : chaque fichier utilise ceux qui le précèdent. -->
-  <script src="lib/three.min.js?v=17"></script>
-  <script src="lib/peerjs.min.js?v=17"></script>
-  <script src="js/reglages.js?v=17"></script>
-  <script src="js/bruit.js?v=17"></script>
-  <script src="js/commandes.js?v=17"></script>
-  <script src="js/textures.js?v=17"></script>
-  <script src="js/atmosphere.js?v=17"></script>
-  <script src="js/piste.js?v=17"></script>
-  <script src="js/terrain.js?v=17"></script>
-  <script src="js/vegetation.js?v=17"></script>
-  <script src="js/bati.js?v=17"></script>
-  <script src="js/decor.js?v=17"></script>
-  <script src="js/pont.js?v=17"></script>
-  <script src="js/ville.js?v=17"></script>
-  <script src="js/modele-voiture.js?v=17"></script>
-  <script src="js/voiture.js?v=17"></script>
-  <script src="js/ia.js?v=17"></script>
-  <script src="js/effets.js?v=17"></script>
-  <script src="js/rendu.js?v=17"></script>
-  <script src="js/son.js?v=17"></script>
-  <script src="js/reseau.js?v=17"></script>
-  <script src="js/interface.js?v=17"></script>
-  <script src="js/radio-icones.js?v=17"></script>
-  <script src="js/radio.js?v=17"></script>
-  <script src="js/menu.js?v=17"></script>
-  <script src="js/application.js?v=17"></script>
-  <script src="js/main.js?v=17"></script>
+  <script src="lib/three.min.js?v=18"></script>
+  <script src="lib/peerjs.min.js?v=18"></script>
+  <script src="js/reglages.js?v=18"></script>
+  <script src="js/bruit.js?v=18"></script>
+  <script src="js/commandes.js?v=18"></script>
+  <script src="js/textures.js?v=18"></script>
+  <script src="js/atmosphere.js?v=18"></script>
+  <script src="js/piste.js?v=18"></script>
+  <script src="js/terrain.js?v=18"></script>
+  <script src="js/vegetation.js?v=18"></script>
+  <script src="js/bati.js?v=18"></script>
+  <script src="js/decor.js?v=18"></script>
+  <script src="js/pont.js?v=18"></script>
+  <script src="js/ville.js?v=18"></script>
+  <script src="js/modele-voiture.js?v=18"></script>
+  <script src="js/voiture.js?v=18"></script>
+  <script src="js/ia.js?v=18"></script>
+  <script src="js/effets.js?v=18"></script>
+  <script src="js/rendu.js?v=18"></script>
+  <script src="js/son.js?v=18"></script>
+  <script src="js/reseau.js?v=18"></script>
+  <script src="js/interface.js?v=18"></script>
+  <script src="js/radio-icones.js?v=18"></script>
+  <script src="js/radio.js?v=18"></script>
+  <script src="js/menu.js?v=18"></script>
+  <script src="js/application.js?v=18"></script>
+  <script src="js/main.js?v=18"></script>
 </body>
 </html>

@@ -140,7 +140,10 @@ class Rendu {
 
   // Le jeu s'adapte à l'appareil : d'abord la résolution, puis les distances d'affichage. Il remonte quand il y a de la marge.
   get niveau() { return REGLAGES.allegement[this.rang || 0]; }
-  regler(nettete) { this.mini = REGLAGES.nettete[nettete] || .55; this.stable = 0; this.attente = 4; this.echelle = Math.max(this.mini, .85); this.rang = this.rang ?? this.q.rang ?? 0; this.redimensionner(); }
+  // Menu et garage : la voiture est montrée à la netteté maximale, puis on revient au réglage de conduite.
+  vitrine(o) { let e; if (o && this.base === undefined && !this.vitrineOff) { this.base = this.echelle; e = 1; } else if (!o && this.base !== undefined) { e = this.base; this.base = undefined; } if (e && Math.abs(e - this.echelle) > .01) { this.echelle = e; this.redimensionner(); } }
+  sansVitrine() { this.vitrine(false); this.vitrineOff = true; }
+  regler(nettete) { this.base = undefined; this.mini = REGLAGES.nettete[nettete] || .55; this.stable = 0; this.attente = 4; this.echelle = Math.max(this.mini, .85); this.rang = this.rang ?? this.q.rang ?? 0; this.redimensionner(); }
   surveiller(part) { // part : images obtenues / images demandées
     const { mini, confort } = REGLAGES.images, max = REGLAGES.allegement.length - 1; let e = this.echelle, r = this.rang;
     if (part < mini) { this.stable = 0; this.attente = Math.min(60, this.attente * 2); const fort = part < mini * .7;
