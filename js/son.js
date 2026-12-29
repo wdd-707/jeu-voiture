@@ -1,6 +1,7 @@
 // Tous les sons sont fabriqués en direct : moteur, vent, pneus, turbo, chocs.
 class Son {
-  constructor() { this.actif = true; }
+  constructor() { this.actif = true; this.part = 1; }
+  retrait(k) { this.part = k; if (this.c && this.actif) this.sortie.gain.setTargetAtTime(.5 * k, this.c.currentTime, .3); } // le moteur laisse un peu de place à la radio
   demarrer() { // le navigateur exige un clic avant de jouer du son
     if (this.c) { this.c.resume(); return; } const A = window.AudioContext || window.webkitAudioContext; if (!A) return; const c = this.c = new A();
     this.sortie = c.createGain(); this.sortie.gain.value = this.actif ? .5 : 0; const comp = c.createDynamicsCompressor(); this.sortie.connect(comp).connect(c.destination);
@@ -11,7 +12,7 @@ class Son {
     for (const [t, r, v] of [["sawtooth", 1, .34], ["sawtooth", 1.503, .20], ["square", .5, .26], ["triangle", 2.01, .16]]) { const o = c.createOscillator(), g = c.createGain(); o.type = t; g.gain.value = v; o.connect(g).connect(w); o.start(); m.o.push([o, r]); }
     w.connect(m.f).connect(m.g).connect(this.sortie); this.regime = .2;
   }
-  basculer() { this.actif = !this.actif; if (this.c) this.sortie.gain.setTargetAtTime(this.actif ? .5 : 0, this.c.currentTime, .05); return this.actif; }
+  basculer() { this.actif = !this.actif; if (this.c) this.sortie.gain.setTargetAtTime(this.actif ? .5 * this.part : 0, this.c.currentTime, .05); return this.actif; }
   conduire(v, gaz, en) {
     if (!this.c) return; const t = this.c.currentTime, R = (p, x, k = .06) => p.setTargetAtTime(x, t, k), vit = Math.abs(v.vitesse);
     const lim = [0, 13, 23, 34, 46, 59, 90]; let r = 1; while (r < 6 && vit > lim[r]) r++; this.rapport = v.vitesse < -.5 ? "R" : r;

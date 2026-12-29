@@ -13,7 +13,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Grand Virage">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <link rel="stylesheet" href="css/style.css?v=16">
+  <link rel="stylesheet" href="css/style.css?v=17">
 </head>
 <body>
   <canvas id="jeu"></canvas>
@@ -24,7 +24,7 @@
   </section>
 
   <section id="menu" hidden>
-    <header id="marque"><h1><span>Grand</span> <span>Virage</span></h1><button id="pilote" data-aller="garage"><i></i><b></b><span></span></button></header>
+    <header id="marque"><h1><span>Grand</span> <span>Virage</span></h1><div class="outils"><button id="boutonRadio" data-radio aria-label="Radio"><span class="ondes"><i></i><i></i><i></i><i></i></span><b>Radio</b></button><button id="pilote" data-aller="garage"><i></i><b></b><span></span></button></div></header>
 
     <nav id="accueil">
       <button class="tuile course" data-aller="solo"><i class="photo vue-desert"></i><span class="texte"><b>Course</b><span>Contre l'ordinateur, sur 3 parcours</span></span></button>
@@ -102,15 +102,17 @@
       </div>
       <div class="corps" data-page="jeu" hidden>
         <h3>Son</h3><div class="choix" id="sonActif"></div>
+        <h3>Volume de la radio</h3><input type="range" class="volumeRadio" min="0" max="1" step="0.02" aria-label="Volume de la radio">
+        <button data-radio>Gérer mes chaînes de radio</button>
         <h3>Mini-carte</h3><div class="choix" id="modeCarte"></div>
       </div>
       <div class="corps" data-page="touches" hidden>
         <table class="doigts">
-          <tr><td>Tourner</td><td>◀ ▶</td></tr><tr><td>Accélérer</td><td>▲</td></tr><tr><td>Freiner ou reculer</td><td>▼</td></tr><tr><td>Turbo</td><td>Bouton bleu</td></tr><tr><td>Tourner la caméra</td><td>Glisser sur l'écran</td></tr><tr><td>Pause</td><td>Bouton en haut à droite</td></tr>
+          <tr><td>Tourner</td><td>◀ ▶</td></tr><tr><td>Accélérer</td><td>▲</td></tr><tr><td>Freiner ou reculer</td><td>▼</td></tr><tr><td>Turbo</td><td>Bouton bleu</td></tr><tr><td>Tourner la caméra</td><td>Glisser sur l'écran</td></tr><tr><td>Radio</td><td>Bouton rond en haut</td></tr><tr><td>Pause</td><td>Bouton en haut à droite</td></tr>
         </table>
         <table class="clavier">
           <tr><td>Conduire</td><td><kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd> ou <kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd></td></tr><tr><td>Turbo</td><td><kbd>Maj</kbd> ou <kbd>N</kbd></td></tr><tr><td>Frein à main</td><td><kbd>Espace</kbd></td></tr>
-          <tr><td>Revenir sur la route</td><td><kbd>R</kbd></td></tr><tr><td>Changer de vue</td><td><kbd>C</kbd></td></tr><tr><td>Tourner la caméra</td><td>Deux doigts ou clic-glisser</td></tr><tr><td>Voir l'avant (maintenir)</td><td><kbd>V</kbd></td></tr><tr><td>Son</td><td><kbd>M</kbd></td></tr><tr><td>Pause</td><td><kbd>Échap</kbd> ou <kbd>P</kbd></td></tr>
+          <tr><td>Revenir sur la route</td><td><kbd>R</kbd></td></tr><tr><td>Changer de vue</td><td><kbd>C</kbd></td></tr><tr><td>Tourner la caméra</td><td>Deux doigts ou clic-glisser</td></tr><tr><td>Voir l'avant (maintenir)</td><td><kbd>V</kbd></td></tr><tr><td>Radio (maintenir ou appuyer)</td><td><kbd>T</kbd></td></tr><tr><td>Musique suivante</td><td><kbd>G</kbd></td></tr><tr><td>Son</td><td><kbd>M</kbd></td></tr><tr><td>Pause</td><td><kbd>Échap</kbd> ou <kbd>P</kbd></td></tr>
         </table>
         <p class="note">Une manette branchée fonctionne aussi, en course comme dans les menus.</p>
       </div>
@@ -128,9 +130,31 @@
     <button id="boutonPause" aria-label="Pause">Ⅱ</button>
   </section>
   <p id="ips"></p>
+  <button id="pastille" hidden aria-label="Radio"><span class="embleme"></span><span class="texte"><b></b><small></small></span><span class="niveaux"><i></i><i></i><i></i><i></i><i></i></span></button>
+
+  <section id="roue" hidden><div class="voile"></div>
+    <div class="cadran"><svg viewBox="-150 -150 300 300" aria-hidden="true"><g id="graduations"></g><circle r="147"/><path class="aiguille" d="M0 -149L-7 -128H7Z"/></svg><div id="postes"></div>
+      <div class="centre"><b id="roueNom"></b><span id="roueGenre"></span><p id="roueTitre"></p><p id="roueArtiste"></p><span class="niveaux"><i></i><i></i><i></i><i></i><i></i></span><button id="roueSuivant">Suivant</button><button id="roueAjouter">Ajouter des musiques</button></div></div>
+    <button id="roueGerer">Gérer mes chaînes</button><input type="range" class="volumeRadio" min="0" max="1" step="0.02" aria-label="Volume de la radio">
+  </section>
 
   <section id="pause" hidden><div class="volet course"><header><h2 id="titrePause">Pause</h2></header><div class="corps"><div id="resultats"></div>
-    <button class="fort" id="reprendre">Reprendre</button><button id="recommencer">Recommencer</button><button id="sortir">Revenir au menu</button></div></div></section>
+    <button class="fort" id="reprendre">Reprendre</button><button id="recommencer">Recommencer</button><button data-radio>Radio</button><button id="sortir">Revenir au menu</button></div></div></section>
+  <section id="studio" hidden>
+    <header><button class="retour" id="fermerStudio">Retour</button><h2>Radio</h2><p id="placeRadio"></p><label class="son"><span>Volume</span><input type="range" class="volumeRadio" min="0" max="1" step="0.02"></label></header>
+    <div class="colonnes">
+      <div class="gauche"><div id="listeChaines"></div><button id="nouvelleChaine">Nouvelle chaîne</button></div>
+      <div class="droite">
+        <div class="fiche"><button id="grandEmblemeB" aria-label="Changer l'icône"><span id="grandEmbleme"></span></button>
+          <div class="noms"><input id="nomChaine" maxlength="22" aria-label="Nom de la chaîne" autocomplete="off" spellcheck="false"><input id="genreChaine" maxlength="28" aria-label="Style de musique" placeholder="Style de musique" autocomplete="off" spellcheck="false">
+            <div class="actions"><button id="changerIcone">Changer l'icône</button><button id="iconeOrigine">Icône d'origine</button><button id="supprimerChaine">Supprimer la chaîne</button></div></div></div>
+        <div class="barreAjout"><button class="fort" id="ajouterMusiques">Ajouter des musiques</button><p><b id="compteChaine"></b> <span id="etatAjout" role="status"></span></p><div class="barre" id="jaugeAjout" hidden><i></i></div></div>
+        <button id="vide"><b>Aucune musique ici pour l'instant</b><span>Choisis des fichiers MP3 ou M4A sur ton appareil<i class="souris">, ou dépose-les ici</i>.</span></button>
+        <ol id="titres"></ol>
+      </div>
+    </div>
+    <input type="file" id="fichiers" accept="audio/*,.mp3,.m4a,.aac,.ogg,.opus,.wav,.flac" multiple hidden><input type="file" id="fichierIcone" accept="image/*" hidden>
+  </section>
   <div id="balayage" aria-hidden="true"><i></i><i></i><i></i></div>
 
   <div id="boutons" hidden>
@@ -139,30 +163,32 @@
   </div>
 
   <!-- L'ordre compte : chaque fichier utilise ceux qui le précèdent. -->
-  <script src="lib/three.min.js?v=16"></script>
-  <script src="lib/peerjs.min.js?v=16"></script>
-  <script src="js/reglages.js?v=16"></script>
-  <script src="js/bruit.js?v=16"></script>
-  <script src="js/commandes.js?v=16"></script>
-  <script src="js/textures.js?v=16"></script>
-  <script src="js/atmosphere.js?v=16"></script>
-  <script src="js/piste.js?v=16"></script>
-  <script src="js/terrain.js?v=16"></script>
-  <script src="js/vegetation.js?v=16"></script>
-  <script src="js/bati.js?v=16"></script>
-  <script src="js/decor.js?v=16"></script>
-  <script src="js/pont.js?v=16"></script>
-  <script src="js/ville.js?v=16"></script>
-  <script src="js/modele-voiture.js?v=16"></script>
-  <script src="js/voiture.js?v=16"></script>
-  <script src="js/ia.js?v=16"></script>
-  <script src="js/effets.js?v=16"></script>
-  <script src="js/rendu.js?v=16"></script>
-  <script src="js/son.js?v=16"></script>
-  <script src="js/reseau.js?v=16"></script>
-  <script src="js/interface.js?v=16"></script>
-  <script src="js/menu.js?v=16"></script>
-  <script src="js/application.js?v=16"></script>
-  <script src="js/main.js?v=16"></script>
+  <script src="lib/three.min.js?v=17"></script>
+  <script src="lib/peerjs.min.js?v=17"></script>
+  <script src="js/reglages.js?v=17"></script>
+  <script src="js/bruit.js?v=17"></script>
+  <script src="js/commandes.js?v=17"></script>
+  <script src="js/textures.js?v=17"></script>
+  <script src="js/atmosphere.js?v=17"></script>
+  <script src="js/piste.js?v=17"></script>
+  <script src="js/terrain.js?v=17"></script>
+  <script src="js/vegetation.js?v=17"></script>
+  <script src="js/bati.js?v=17"></script>
+  <script src="js/decor.js?v=17"></script>
+  <script src="js/pont.js?v=17"></script>
+  <script src="js/ville.js?v=17"></script>
+  <script src="js/modele-voiture.js?v=17"></script>
+  <script src="js/voiture.js?v=17"></script>
+  <script src="js/ia.js?v=17"></script>
+  <script src="js/effets.js?v=17"></script>
+  <script src="js/rendu.js?v=17"></script>
+  <script src="js/son.js?v=17"></script>
+  <script src="js/reseau.js?v=17"></script>
+  <script src="js/interface.js?v=17"></script>
+  <script src="js/radio-icones.js?v=17"></script>
+  <script src="js/radio.js?v=17"></script>
+  <script src="js/menu.js?v=17"></script>
+  <script src="js/application.js?v=17"></script>
+  <script src="js/main.js?v=17"></script>
 </body>
 </html>

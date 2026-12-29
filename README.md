@@ -31,11 +31,17 @@ Jeu de course en monde ouvert, en 3D, jouable dans le navigateur : contre l'ordi
 | Tourner la caméra | Glisser à deux doigts sur le pavé tactile, ou cliquer-glisser | Stick droit |
 | Voir l'avant de la voiture | V (maintenue) | |
 | Son | M | |
+| Radio (maintenir ou appuyer) | T | Croix gauche ou LB (maintenue), stick droit pour choisir |
+| Musique suivante | G | Croix droite |
 | Pause | Échap ou P | Start |
 
 Sur téléphone, des boutons apparaissent à l'écran.
 
 La mini-carte tourne avec la voiture ; on peut la rendre fixe dans « Réglages et commandes ».
+
+## Radio
+
+Bouton « Radio » de l'accueil, de la pause ou des réglages : cinq chaînes de départ, jusqu'à neuf en tout, avec leur nom, leur icône et leurs musiques (MP3, M4A, OGG, WAV). Les fichiers restent dans le navigateur de l'appareil : ils ne sont ni envoyés, ni présents dans ce dépôt.
 
 ## Installer sur téléphone
 
@@ -84,6 +90,8 @@ Chaque voiture est un rectangle rigide de 1400 kg. Un choc est une impulsion app
 | `js/bati.js` | Outil qui assemble murs, poutres et toits, et leur matériau |
 | `js/pont.js` | Le Pont des Gorges |
 | `js/menu.js` | Menus : transitions, petits sons, navigation au clavier et à la manette |
+| `js/radio.js` | Radio : stockage des musiques, lecture, roue de sélection, gestion des chaînes |
+| `js/radio-icones.js` | Icônes dessinées des chaînes |
 | `js/ville.js` | Talsint : une cinquantaine de bâtiments types, implantation par quartier, trottoirs, mobilier, voitures garées |
 | `js/voiture.js` | Physique et suivi des tours |
 | `js/ia.js` | Adversaires |
