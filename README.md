@@ -83,6 +83,7 @@ Chaque voiture est un rectangle rigide de 1400 kg. Un choc est une impulsion app
 | `js/piste.js` | Réseau de routes, parcours de course et trajectoire idéale |
 | `js/bati.js` | Outil qui assemble murs, poutres et toits, et leur matériau |
 | `js/pont.js` | Le Pont des Gorges |
+| `js/menu.js` | Menus : transitions, petits sons, navigation au clavier et à la manette |
 | `js/ville.js` | Valbrume : une cinquantaine de bâtiments types, implantation par quartier, trottoirs, mobilier, voitures garées |
 | `js/voiture.js` | Physique et suivi des tours |
 | `js/ia.js` | Adversaires |

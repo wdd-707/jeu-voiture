@@ -6,13 +6,22 @@ const Interface = (() => {
   const profil = Object.assign({ nom: "Pilote", modele: 0, couleur: 0 }, stock.lire("profil", {}));
   const hex = c => "#" + new THREE.Color(ModeleVoiture.COULEURS[c].c).multiplyScalar(1.5).getHexString();
 
-  function choix(id, valeurs, depart, f) { // rangée de boutons dont un seul est actif
+  function choix(id, valeurs, depart, f, deco) { // rangée de boutons dont un seul est actif
     const z = $(id); let v = depart; z.innerHTML = "";
-    for (const [k, texte] of valeurs) { const b = document.createElement("button"); b.textContent = texte; b.dataset.v = k; b.onclick = () => { v = k; maj(); f && f(k); }; z.append(b); }
+    for (const [k, texte] of valeurs) { const b = document.createElement("button"); if (deco) deco(b, k, texte); else { const s = document.createElement("span"); s.textContent = texte; b.append(s); } b.dataset.v = k; b.onclick = () => { v = k; maj(); f && f(k); }; z.append(b); }
     const maj = () => { for (const b of z.children) b.setAttribute("aria-pressed", b.dataset.v === String(v)); }; maj();
     return { get valeur() { return v; }, set valeur(x) { v = x; maj(); } };
   }
-  function volet(id) { for (const v of document.querySelectorAll("#menu > nav, #menu > .volet")) v.hidden = v.id !== id; $("menu").hidden = false; const h = $("menu").querySelector("h1"); h.hidden = id !== "accueil"; }
+  function volet(id) { for (const v of document.querySelectorAll("#menu > nav, #menu > .volet")) v.hidden = v.id !== id; const m = $("menu"), change = actuel !== id || m.hidden; m.hidden = false; m.classList.toggle("ouvert", id !== "accueil"); if (change && actuel) balayer($(id)); actuel = id;
+    const p = $("pilote").children; p[0].style.background = hex(profil.couleur); p[1].textContent = profil.nom; p[2].textContent = ModeleVoiture.MODELES[profil.modele].nom; }
+  let actuel = null;
+  // Des bandes de peinture traversent l'écran, dans la couleur du mode où l'on entre.
+  function balayer(e) { const b = $("balayage"); b.style.setProperty("--a", e ? getComputedStyle(e).getPropertyValue("--a") : ""); b.classList.remove("joue"); void b.offsetWidth; b.classList.add("joue"); clearTimeout(balayer.t); balayer.t = setTimeout(() => b.classList.remove("joue"), 700); }
+  // Carte d'un parcours : son tracé réel, avec un point qui en fait le tour quand il est choisi.
+  function carteParcours(b, k, nom) { const t = Piste.parcours[k].t, P = []; let a = 1e9, c = -1e9, d = 1e9, e = -1e9; for (let i = 0; i < t.N; i += 4) { const x = -t.x[i], z = -t.z[i]; P.push(x.toFixed(0) + " " + z.toFixed(0)); a = Math.min(a, x); c = Math.max(c, x); d = Math.min(d, z); e = Math.max(e, z); }
+    const s = "M" + P.join("L") + "Z", r = Math.max(c - a, (e - d) * .9) * .045; b.innerHTML = `<svg viewBox="${a} ${d} ${c - a} ${e - d}" aria-hidden="true"><path pathLength="1" d="${s}"/><circle r="${r.toFixed(0)}"><animateMotion dur="9s" repeatCount="indefinite" path="${s}"/></circle></svg><span class="cartel"><b>${nom}</b><small>${(t.longueur / 1000).toFixed(1).replace(".", ",")} km</small></span>`; }
+  const carteLieu = (b, k, nom) => { b.innerHTML = `<i class="photo vue-${k}"></i><span class="cartel"><b>${nom}</b></span>`; };
+  const force = n => (b, k, nom) => { const i = [.84, .93, 1.01].indexOf(k) + 1; b.innerHTML = `<span><i class="force" style="display:block;width:${i * 9}px"></i>${nom}</span>`; };
 
   // Mini-carte, deux modes : « tourne » (ta voiture reste au centre, pointée vers le haut) ou « fixe » (toute la piste, immobile).
   let trace = null, routes = null, depart = null, cadre = null, modeCarte = "tourne"; const VUE = 330; // VUE : mètres visibles autour de la voiture en mode « tourne »
@@ -41,5 +50,5 @@ const Interface = (() => {
   function classement(liste) { const z = $("classement"); z.innerHTML = ""; liste.forEach((p, i) => { const l = document.createElement("li"), n = document.createElement("b"), s = document.createElement("span"); if (p.moi) l.className = "moi"; n.textContent = `${i + 1}  ${p.nom}`; s.textContent = p.info || ""; l.append(n, s); z.append(l); }); }
   function resultats(liste) { const t = document.createElement("table"); liste.forEach((p, i) => { const r = t.insertRow(); if (p.moi) r.className = "moi"; r.insertCell().textContent = `${i + 1}. ${p.nom}`; r.insertCell().textContent = p.fini != null ? temps(p.fini) : "en course"; }); $("resultats").replaceChildren(t); }
   function joueurs(liste) { $("joueurs").replaceChildren(...liste.map(j => { const l = document.createElement("li"), i = document.createElement("i"), n = document.createElement("span"); i.style.background = hex(j.couleur); n.textContent = `${j.nom}, ${ModeleVoiture.MODELES[j.modele].nom}`; l.append(i, n); return l; })); }
-  return { $, temps, stock, profil, choix, volet, carte, reglerCarte, dessinerFond, message, compteur, classement, resultats, joueurs, hex };
+  return { balayer, carteParcours, carteLieu, force: force(), get volet_() { return actuel; }, $, temps, stock, profil, choix, volet, carte, reglerCarte, dessinerFond, message, compteur, classement, resultats, joueurs, hex };
 })();

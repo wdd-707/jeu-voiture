@@ -1,7 +1,7 @@
 // Tous les nombres à ajuster sont ici. Unités : mètres, secondes, radians.
 const REGLAGES = {
   nom: "Grand Virage",
-  version: 13, // affichée en haut à droite : permet de vérifier que le navigateur a bien la dernière
+  version: 14, // affichée en haut à droite : permet de vérifier que le navigateur a bien la dernière
   adresse: "https://wdd-707.github.io/jeu-voiture/", // utilisée pour les liens d'invitation
 
   monde: {

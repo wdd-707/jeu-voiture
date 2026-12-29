@@ -14,9 +14,9 @@
 
   ModeleVoiture.leger = nomQ === "bas";
   let rendu; const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(55, 1, 0.4, 9000);
-  async function etape(t, a, f) { $("etape").textContent = t; $("avance").style.width = a + "%"; await souffler(); await souffler(); return f(); }
+  async function etape(t, a, f) { $("etape").textContent = t; $("avance").style.width = a + "%"; $("pourcent").textContent = a + " %"; await souffler(); await souffler(); return f(); }
   try { rendu = new Rendu($("jeu"), q); } catch (e) { console.error(e); $("etape").textContent = "La 3D n'a pas pu démarrer. Active l'accélération matérielle dans les réglages du navigateur, puis recharge la page."; return; }
-  try { await Promise.race([Promise.all(["500", "600", "italic 700"].map(p => document.fonts.load(p + " 20px 'Barlow Condensed'"))), new Promise(r => setTimeout(r, 1500))]); } catch {}
+  try { await Promise.race([Promise.all(["500", "600", "italic 700", "italic 900"].map(p => document.fonts.load(p + " 20px 'Barlow Condensed'"))), new Promise(r => setTimeout(r, 1500))]); } catch {}
 
   const tex = await etape("Fabrication des matières", 8, () => Textures.fabriquer(rendu.r, nomQ === "bas" ? 512 : 1024, { bas: 2, moyen: 4 }[nomQ] || 8));
   await etape("Relief et tracé de la route", 22, () => { Terrain.construire(); Terrain.lireTaches(tex.pixels); });
@@ -46,7 +46,7 @@
   let lieu = null;
   function demarrer(c) { // c : { mode: "course" | "libre", parcours, depart, tours, voitures }
     config = c; vider(); mode = c.mode; Piste.choisir(c.parcours); Interface.dessinerFond(c.mode === "libre"); lieu = null; tours = c.tours; c.voitures.forEach((d, n) => ajouter(d, n)); if (mode === "libre" && DEPARTS[c.depart]) { const [t, s] = DEPARTS[c.depart](); participants.forEach((p, n) => { if (!p.v.placer) return; p.v.placer(s - grille(n)[0] * -1 * (n ? 1 : 0), grille(n)[1] * (n ? 1 : .9), t); Object.assign(p.avant, { x: p.v.x, y: p.v.y, z: p.v.z, cap: p.v.cap }); }); } chrono = 0; tFini = 0; etat = mode === "libre" ? "course" : "compte"; compte = 4.2; dernierBip = 9;
-    $("menu").hidden = true; $("pause").hidden = true; $("tableau").hidden = false; $("boutons").hidden = false; $("place").hidden = $("classement").hidden = mode === "libre"; $("chronos").hidden = false; enPause = false; Commandes.enJeu = true; Commandes.toutRelacher(); document.activeElement && document.activeElement.blur(); placerCamera(1); rendu.coupe = true; $("compte").textContent = "";
+    $("menu").hidden = true; $("pause").hidden = true; Interface.balayer(); $("tableau").hidden = false; $("boutons").hidden = false; $("place").hidden = $("classement").hidden = mode === "libre"; $("chronos").hidden = false; enPause = false; Commandes.enJeu = true; Commandes.toutRelacher(); document.activeElement && document.activeElement.blur(); placerCamera(1); rendu.coupe = true; $("compte").textContent = "";
     if (mode === "libre") message("La carte est à toi : quitte la route quand tu veux", 4);
   }
   let compte = 0, dernierBip = 9;
@@ -55,14 +55,15 @@
   }
 
   // ---------- Menus ----------
-  const nIA = choix("nbIA", [0, 1, 2, 3, 4].map(n => [n, n]), stock.lire("ia", 4), v => stock.ecrire("ia", v)), nTours = choix("nbTours", [1, 2, 3, 5].map(n => [n, n]), REGLAGES.course.tours), niveau = choix("niveau", [[.84, "Facile"], [.93, "Moyen"], [1.01, "Difficile"]], stock.lire("niveau", .93), v => stock.ecrire("niveau", v));
-  const PARCOURS = Object.entries(Piste.parcours).map(([k, p]) => [k, p.nom]), notes = { origine: "3,5 km : désert et forêt.", neiges: "4 km : ville, montagne enneigée et rives de la gorge.", tour: "6,7 km : toute la carte, par le pont, la neige et la ville." }, noter = v => { for (const id of ["noteParcours", "noteParcoursAmis"]) $(id).textContent = notes[v]; };
-  const parcours = choix("parcours", PARCOURS, stock.lire("parcours", "tour"), v => { stock.ecrire("parcours", v); noter(v); parcoursAmis.valeur = v; }), parcoursAmis = choix("parcoursAmis", PARCOURS, parcours.valeur, noter); noter(parcours.valeur);
-  const depart = choix("depart", [["desert", "Désert"], ["foret", "Forêt"], ["pont", "Pont"], ["neige", "Neige"], ["ville", "Ville"]], stock.lire("depart", "pont"), v => stock.ecrire("depart", v));
+  const nIA = choix("nbIA", [0, 1, 2, 3, 4].map(n => [n, n]), stock.lire("ia", 4), v => stock.ecrire("ia", v)), nTours = choix("nbTours", [1, 2, 3, 5].map(n => [n, n]), REGLAGES.course.tours), niveau = choix("niveau", [[.84, "Facile"], [.93, "Moyen"], [1.01, "Difficile"]], stock.lire("niveau", .93), v => stock.ecrire("niveau", v), Interface.force);
+  const PARCOURS = Object.entries(Piste.parcours).map(([k, p]) => [k, p.nom]), notes = { origine: "Désert et forêt.", neiges: "Ville, montagne enneigée et rives de la gorge.", tour: "Toute la carte, par le pont, la neige et la ville." }, noter = v => { for (const id of ["noteParcours", "noteParcoursAmis"]) $(id).textContent = notes[v]; };
+  const parcours = choix("parcours", PARCOURS, stock.lire("parcours", "tour"), v => { stock.ecrire("parcours", v); noter(v); parcoursAmis.valeur = v; }, Interface.carteParcours), parcoursAmis = choix("parcoursAmis", PARCOURS, parcours.valeur, noter, Interface.carteParcours); noter(parcours.valeur);
+  const depart = choix("depart", [["desert", "Désert"], ["foret", "Forêt"], ["pont", "Pont"], ["neige", "Neige"], ["ville", "Ville"]], stock.lire("depart", "pont"), v => stock.ecrire("depart", v), Interface.carteLieu);
   const nIAamis = choix("nbIAamis", [0, 1, 2, 3].map(n => [n, n]), 0, () => majSalon()), nToursAmis = choix("nbToursAmis", [1, 2, 3, 5].map(n => [n, n]), 2);
   choix("qualite", [["auto", "Auto"], ["bas", "Bas"], ["moyen", "Moyen"], ["eleve", "Élevé"], ["ultra", "Ultra"]], voulue, v => { stock.ecrire("qualite2", v); if (!reseau.pair) location.href = location.pathname + (location.protocol === "file:" ? "" : location.search.replace(/[?&]qualite=\w+/, "")); });
   const nettete = stock.lire("nettete", "auto"); rendu.regler(nettete); choix("nettete", [["fluide", "Fluidité"], ["auto", "Auto"], ["max", "Maximum"]], nettete, v => { stock.ecrire("nettete", v); rendu.regler(v); });
   const modeCarte = stock.lire("carte", "tourne"); Interface.reglerCarte(modeCarte); choix("modeCarte", [["tourne", "Tourne avec moi"], ["fixe", "Fixe"]], modeCarte, v => { stock.ecrire("carte", v); Interface.reglerCarte(v); });
+  son.actif = stock.lire("son", true); const reglerSon = choix("sonActif", [[true, "Activé"], [false, "Coupé"]], son.actif, v => { if (v !== son.actif) son.basculer(); stock.ecrire("son", v); });
   rendu.flou = stock.lire("flou", true); choix("flou", [[true, "Oui"], [false, "Non"]], rendu.flou, v => { rendu.flou = v; stock.ecrire("flou", v); });
   $("noteQualite").textContent = `Niveau utilisé : ${{ bas: "bas", moyen: "moyen", eleve: "élevé", ultra: "ultra" }[nomQ]}. Tous les niveaux ont les mêmes effets, plus ou moins fins. Changer recharge la page. La résolution s'adapte toute seule pour rester fluide.`;
   const prises = () => reseau.pair ? gens.map(g => g.couleur) : [profil.couleur];
@@ -73,7 +74,7 @@
   document.querySelectorAll("[data-aller]").forEach(b => b.onclick = () => { volet(b.dataset.aller); if (b.dataset.aller === "garage") garage(); }); document.querySelectorAll(".retour").forEach(b => b.onclick = () => volet("accueil"));
 
   function garage() {
-    const M = ModeleVoiture.MODELES[profil.modele]; $("nomVoiture").textContent = M.nom; $("typeVoiture").textContent = M.type; $("fiche").innerHTML = [["Vitesse", M.vitesse], ["Accélération", M.acceleration], ["Tenue de route", M.adherence]].map(([n, v]) => `<dt>${n}</dt><dd><i style="width:${Math.round(borner((v - .9) / .2, 0, 1) * 70 + 25)}%"></i></dd>`).join("");
+    const M = ModeleVoiture.MODELES[profil.modele]; $("nomVoiture").textContent = M.nom; $("typeVoiture").textContent = M.type; $("fiche").innerHTML = [["Vitesse", M.vitesse], ["Accélération", M.acceleration], ["Tenue de route", M.adherence]].map(([n, v]) => `<dt>${n}</dt><dd aria-label="${Math.round(v * 100)}">${Array.from({ length: 14 }, (_, i) => { const p = Math.round(borner((v - .9) / .2, 0, 1) * 10 + 4); return `<i class="${i < p ? i > 9 ? "plein haut" : "plein" : ""}" style="--n:${i}"></i>`; }).join("")}</dd>`).join(""); $("nomCouleur").textContent = ModeleVoiture.COULEURS[profil.couleur].nom;
     choix("modeles", ModeleVoiture.MODELES.map((m, i) => [i, m.nom]), profil.modele, v => { profil.modele = v; changer(); });
     $("couleurs").replaceChildren(...ModeleVoiture.COULEURS.map((c, i) => { const b = document.createElement("button"); b.style.background = Interface.hex(i); b.setAttribute("aria-label", c.nom); b.title = c.nom; b.setAttribute("aria-pressed", i === profil.couleur); b.onclick = () => { profil.couleur = i; changer(); }; return b; }));
   }
@@ -124,7 +125,7 @@
   $("reprendre").onclick = () => pause(false); $("boutonPause").onclick = () => pause(true); $("sortir").onclick = () => { reseau.fermer(); enCours = false; menu(); };
   $("recommencer").onclick = () => { if (reseau.pair) { enCours = false; menu("salon"); for (const g of gens) if (g.id) reseau.envoyer({ t: "salon", gens, toi: g.id, enCours, retour: true }, g.id); salon(true); } else demarrer(config); };
   for (const k of ["Escape", "KeyP"]) Commandes.quand(k, () => { if (etat !== "menu") pause(!enPause); });
-  Commandes.quand("KeyC", () => { camMode = (camMode + 1) % 4; rendu.coupe = true; }); Commandes.quand("KeyM", () => message(son.basculer() ? "Son activé" : "Son coupé", 1.2));
+  Commandes.quand("KeyC", () => { camMode = (camMode + 1) % 4; rendu.coupe = true; }); Commandes.quand("KeyM", () => { const a = son.basculer(); reglerSon.valeur = a; stock.ecrire("son", a); message(a ? "Son activé" : "Son coupé", 1.2); });
   Commandes.quand("KeyR", () => { if (etat === "course" && moi && !enPause) { if (mode === "libre") { const q = Routes.liste.map(r => ({ t: r.t, ...r.t.situer(moi.v.x, moi.v.z, -1) })).sort((a, b) => a.distance - b.distance)[0]; moi.v.placer(q.s, 0, q.t); } else moi.v.placer(moi.suivi.retour(moi.v), 0); moi.suivi.avant = null; Object.assign(moi.avant, { x: moi.v.x, y: moi.v.y, z: moi.v.z, cap: moi.v.cap }); rendu.coupe = true; } });
 
   // ---------- Physique ----------
@@ -147,11 +148,13 @@
 
   // ---------- Caméra ----------
   const cam = { cap: 0, y: 0, d: 6 }; const A = new THREE.Vector3(), B = new THREE.Vector3();
+  // Dans les menus, on fait tourner la voiture en glissant dessus ; elle continue un peu sur son élan.
+  let glisse = 0; const tourne = { a: 0, v: 0, doigt: null, x: 0, t: 0 }; { const z = $("jeu"); z.addEventListener("pointerdown", e => { if (etat !== "menu") return; tourne.doigt = e.pointerId; tourne.x = e.clientX; tourne.v = 0; tourne.t = e.timeStamp; z.setPointerCapture(e.pointerId); }); z.addEventListener("pointermove", e => { if (e.pointerId !== tourne.doigt) return; const d = -(e.clientX - tourne.x) * .0075, s = Math.max(.008, (e.timeStamp - tourne.t) / 1000); tourne.a += d; tourne.v = borner(d / s, -5, 5); tourne.x = e.clientX; tourne.t = e.timeStamp; }); for (const t of ["pointerup", "pointercancel"]) z.addEventListener(t, () => { tourne.doigt = null; }); }
   function placerCamera(dt, e = moi && moi.v) {
     if (!moi) return; const v = moi.v;
     if (etat === "menu") {
-      rotationMenu += dt < 1 ? dt * .10 : 0; const a = v.cap + .62 + Math.sin(rotationMenu) * .55, r = innerWidth < innerHeight ? 8.6 : 6.3; camera.fov = 38; camera.position.set(v.x + Math.sin(a) * r, v.y + 1.12, v.z + Math.cos(a) * r); A.set(v.x, v.y + .62, v.z);
-      if (innerWidth > innerHeight * 1.2) { B.set(Math.cos(a), 0, -Math.sin(a)); A.addScaledVector(B, -1.35); } else A.y -= 1.2; camera.lookAt(A); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); return;
+      rotationMenu += dt < 1 && tourne.doigt === null ? dt * .10 : 0; const pas = dt >= 1 ? 1 : 1 - Math.exp(-dt * 7), large = innerWidth > innerHeight; if (tourne.doigt === null) tourne.a += tourne.v * Math.min(dt, .1), tourne.v *= Math.exp(-Math.min(dt, .1) * 2.4); glisse += ((Interface.volet_ === "accueil" ? 0 : 1) - glisse) * pas; const a = v.cap + .62 + Math.sin(rotationMenu) * .55 + tourne.a, r = large ? melange(8.3, 7.7, glisse) : 11.5; camera.fov = 38; camera.position.set(v.x + Math.sin(a) * r, v.y + 1.12, v.z + Math.cos(a) * r); A.set(v.x, v.y + .62, v.z);
+      if (large) { B.set(Math.cos(a), 0, -Math.sin(a)); A.addScaledVector(B, -1.85 * glisse); A.y -= .95 * (1 - glisse); } else A.y -= melange(1.0, 1.7, glisse); camera.lookAt(A); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); return;
     }
     const vit = Math.abs(v.vitesse), vise = Math.hypot(v.vx, v.vz) > 4 && v.vitesse > 0 ? e.cap + angleCourt(Math.atan2(v.vx, v.vz) - e.cap) * .45 : e.cap;
     if (dt >= 1) { cam.cap = e.cap; cam.y = e.y; cam.d = 5.6; } cam.cap += angleCourt(vise - cam.cap) * (1 - Math.exp(-dt * 6)); cam.y += (e.y - cam.y) * (1 - Math.exp(-dt * 11));
