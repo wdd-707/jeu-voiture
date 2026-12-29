@@ -11,7 +11,7 @@ class Voiture {
   placer(s, d, trace = Piste) { // pose la voiture sur le parcours (ou sur une route donnée), à la distance s du départ
     const p = trace.point(s, d);
     Object.assign(this, { x: p.x, z: p.z, y: p.y, cap: p.cap, vx: 0, vy: 0, vz: 0, rotation: 0, braquage: 0, tangage: 0, roulis: 0, inclinaison: 0, plongee: 0,
-      vitesse: 0, lateral: 0, auSol: true, frein: false, turbo: false, derapage: 0, indice: trace === Piste ? p.i : -1, surface: "asphalte", choc: 0, humide: 0, etourdi: 0, effort: 0, vPlongee: 0, vInclinaison: 0, impacts: [] });
+      vitesse: 0, lateral: 0, auSol: true, frein: false, turbo: false, derapage: 0, penteX: 0, penteZ: 0, indice: trace === Piste ? p.i : -1, surface: "asphalte", choc: 0, humide: 0, etourdi: 0, effort: 0, vPlongee: 0, vInclinaison: 0, impacts: [] });
     this.situer(); this.reserve ??= 1; this.turboBloque = false; this.solAvant = p.y;
   }
 
@@ -21,7 +21,7 @@ class Voiture {
     this.etourdi = Math.max(0, this.etourdi - dt); const sonne = Math.min(1, this.etourdi); if (sonne > 0) c = { ...c, gaz: c.gaz * (1 - 0.85 * sonne), direction: c.direction * (1 - 0.6 * sonne), turbo: false };
     const r = REGLAGES.conduite, F = this.fiche; this.situer(); const route = this.route; // piste : position sur le parcours de course ; route : position sur la route la plus proche
     const nord = this.z < -760, des = Terrain.desert(this.x, this.z), nei = nord ? Terrain.neige(this.x, this.z) : 0, vil = nord && Terrain.ville(this.x, this.z) > .5, glace = nord && this.z > -1010 && this.y < Terrain.GLACE + .5;
-    const hors = !(vil && route.bord < 2.6) && !Terrain.surPont(route.r, route.s) && (route.distance > 20 || route.bord > 1.3);
+    const hors = !(vil && (route.bord < route.r.LT + .1 || Ville.dalle(this.x, this.z) !== null)) && !Terrain.surPont(route.r, route.s) && (route.distance > 20 || route.bord > 1.3);
     this.surface = glace ? "glace" : hors && nei > .5 ? "neige" : !hors ? "asphalte" : des > 0.5 ? "sable" : "herbe"; this.humide = hors ? 0 : (1 - des) * (1 - nei) * (vil ? .3 : 1); this.enneige = nei;
     // La neige et le verglas réduisent l'adhérence ; ailleurs, elle est exactement celle d'origine.
     const plaque = nei > .3 && !hors ? Terrain.verglas(this.x, this.z) : 0;
@@ -41,8 +41,9 @@ class Voiture {
       if (c.gaz > 0) a += (vl < -0.5 ? r.freinage : r.acceleration * F.acceleration * Math.max(0, 1 - k * k * k) * Math.min(1, 1.25 - 0.45 * k)) * c.gaz * (hors ? 0.8 : 1);
       if (this.turbo) a += r.turboAcceleration * Math.max(0, 1 - k * k);
       if (c.frein > 0) a -= vl > 0.6 ? r.freinage * (mu / r.adherence) * c.frein : vl > -r.marcheArriere ? 7 * c.frein : 0;
-      const oppose = 0.35 + (hors && !glace ? 1.6 + Math.abs(vl) * (des > 0.5 ? 0.125 : 0.095) : 0) + (k > 1 ? (k - 1) * 40 : 0) + (c.gaz || c.frein ? 0 : 1.6) + (c.main ? 11 * mu / 1.5 : 0);
-      a -= Math.sin(this.tangage) * r.gravite * 0.7;
+      const oppose = 0.35 + (hors && !glace ? 1.6 + Math.abs(vl) * (des > 0.5 ? 0.125 : 0.095) : 0) + (k > 1 ? (k - 1) * 40 : 0) + (c.gaz || c.frein ? 0 : 1.6 * (1 - .85 * lisse(.12, .30, Math.hypot(this.penteX, this.penteZ)))) + (c.main ? 11 * mu / 1.5 : 0);
+      // En pente, les pneus portent moins et ne peuvent pas pousser plus fort que leur adhérence : une côte trop raide ne se monte pas.
+      const raide = lisse(0.10, 0.32, Math.hypot(this.penteX, this.penteZ)); if (raide > 0) { const max = mu * r.gravite / Math.sqrt(1 + this.penteX ** 2 + this.penteZ ** 2); a = melange(a, borner(a, -max, max * Math.max(0.35, 1 - 0.55 * k)), raide); }
       vl += a * dt; const o = oppose * dt; vl = Math.abs(vl) <= o && !c.gaz && !c.frein ? 0 : vl - Math.sign(vl) * Math.min(Math.abs(vl), o);
 
       const attenue = 1 / (1 + Math.pow(Math.abs(vl) / 21, 1.55));
@@ -69,10 +70,17 @@ class Voiture {
     // Hauteur : on mesure le sol sous les quatre roues.
     const h = (a, b) => Terrain.sol(this.x + sx * a - cx * b, this.z + cx * a + sx * b, this.y);
     const vg = h(1.3, -.8), vd = h(1.3, .8), rg = h(-1.24, -.8), rd = h(-1.24, .8), sol = (vg + vd + rg + rd) / 4;
-    const pente = borner((sol - this.solAvant) / dt, -30, 30); this.solAvant = sol;
-    this.vy -= r.gravite * 1.5 * dt; this.y += this.vy * dt;
+    // Pente du sol sous la voiture, dans les deux directions, un peu lissée par la suspension.
+    const av = (vg + vd - rg - rd) / 2 / 2.54, co = (vd + rd - vg - rg) / 2 / 1.6, li = Math.min(1, dt * 16); let px = av * sx - co * cx, pz = av * cx + co * sx; const rp = Math.hypot(px, pz); if (rp > 2.4) { px *= 2.4 / rp; pz *= 2.4 / rp; }
+    this.penteX += (px - this.penteX) * li; this.penteZ += (pz - this.penteZ) * li;
+    const G = r.gravite * 1.5 * dt; this.vy -= G; this.y += this.vy * dt; this.solAvant = sol;
     const enAir = !this.auSol;
-    if (this.y <= sol + 0.004) { if (enAir && this.vy < pente - 3) { this.choc = Math.max(this.choc, borner((pente - this.vy) / 14, 0, 1)); this.plongeeVitesse = 0.6; } this.y = sol; this.vy = Math.max(this.vy, borner(pente, -12, 9)); }
+    if (this.y <= sol + 0.004) {
+      // Contact : le sol annule seulement la vitesse qui s'y enfonce. La gravité ralentit donc en montée, accélère en descente et tire vers le bas en dévers.
+      const gx = this.penteX, gz = this.penteZ, m = 1 + gx * gx + gz * gz, e = (this.vy - gx * this.vx - gz * this.vz) / m;
+      if (e < 0) { if (enAir && e < -3) { this.choc = Math.max(this.choc, borner(-e / 14, 0, 1)); this.plongeeVitesse = 0.6; } const h = Math.min(0, e + G / 3 / m); this.vx += gx * h; this.vz += gz * h; this.vy -= e; }
+      this.y = sol; this.vy = Math.min(this.vy, gx * this.vx + gz * this.vz + 0.5);
+    }
     this.auSol = this.y - sol < 0.16;
     const t = Math.min(1, dt * (this.auSol ? 14 : 1.2));
     this.tangage += (Math.atan2((vg + vd - rg - rd) / 2, 2.54) - this.tangage) * t; this.roulis += (Math.atan2((vg + rg - vd - rd) / 2, 1.6) - this.roulis) * t;

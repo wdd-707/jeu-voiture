@@ -33,13 +33,13 @@ const Vegetation = (() => {
     for (const o of objets) if (o.r > 0) ajouterObstacle(o);
     return objets;
   }
-  const planter = (type, x, z, e, r = .42, teinte = 1, h = { sapin: 14, sapin2: 15.5, sapinN: 14, sapinN2: 15.5, feuillu: 10, feuillu2: 12, givre: 10 }[type] || 0) => { const o = { type, x, z, y: Terrain.sol(x, z) - .12, e, a: (x * 7.3 + z * 3.1) % 6.283, r, h: h * e, teinte }; objets.push(o); if (r > 0) ajouterObstacle(o); return o; };
+  const planter = (type, x, z, e, r = .42, teinte = 1, c = null, h = { sapin: 14, sapin2: 15.5, sapinN: 14, sapinN2: 15.5, feuillu: 10, feuillu2: 12, givre: 10 }[type] || 0) => { const o = { type, x, z, y: Terrain.sol(x, z) - .12, e, a: (x * 7.3 + z * 3.1) % 6.283, r, h: h * e, teinte, c }; objets.push(o); if (r > 0) ajouterObstacle(o); return o; };
   // L'extension : forêt mélangée au sud de la gorge, sapins enneigés au nord, prairies autour de la ville.
   function planterNord(al, pente) {
     const D = REGLAGES.monde.demi - 6, ajouter = (type, x, z, e, r, h, enfonce = .12) => objets.push({ type, x, z, y: Terrain.relief(x, z) - enfonce, e, a: al() * 6.283, r, h, teinte: 0.8 + al() * 0.4 });
     for (let gz = Terrain.Z0 + 6; gz < -545; gz += 8.5) for (let gx = -D; gx < D; gx += 8.5) {
       const x = gx + (al() - .5) * 8, z = gz + (al() - .5) * 8, c = al(), k = al(), e = al(), dr = Terrain.distanceRoute(x, z), y = Terrain.relief(x, z); if (z > -545 || dr < 13.5 || y < Terrain.GLACE + 3 || Terrain.ville(x, z) > .03) continue;
-      const p = pente(x, z); if (p > .85) continue; const n = Terrain.neige(x, z), des = Terrain.desert(x, z), clair = lisse(190, 300, Math.hypot(x - Terrain.VILLE.x, z - Terrain.VILLE.z));
+      const p = pente(x, z); if (p > .85) continue; const n = Terrain.neige(x, z), des = Terrain.desert(x, z), clair = lisse(10, 90, Terrain.loinVille(x, z));
       const dens = lisse(-.26, .16, Bruit.fbm(x / 120, z / 120, 3, 88)) * (.25 + .75 * clair) * (1 - lisse(95, 150, y + Bruit.valeur(x / 40, z / 40, 3) * 18)) * (1 - des) * (1 - lisse(.5, .85, p));
       if (n > .45) {
         if (c < dens * .60 + .012) { const E = .68 + e * .75; if (k < .90) ajouter(al() < .58 ? "sapinN" : "sapinN2", x, z, E, .42, 14 * E); else ajouter("givre", x, z, .7 + e * .5, .4, 10 * (.7 + e * .5)); }
@@ -258,13 +258,13 @@ const Vegetation = (() => {
   function materiauImage(map) {
     return new THREE.ShaderMaterial({
       uniforms: { map: { value: map }, proche: { value: 80 }, amb: { value: new THREE.Color(0.62, 0.68, 0.78) }, fogNear: METEO, fogFar: HORLOGE, fogColor: HIVER }, fog: false, defines: { USE_FOG: "" },
-      vertexShader: `uniform float proche; varying vec2 vUv; varying float vC; varying float vT; attribute float teinte; varying vec3 vMonde;
+      vertexShader: `uniform float proche; varying vec2 vUv; varying float vC; varying vec3 vT; attribute vec3 teinte; varying vec3 vMonde;
         void main(){ vec3 b = instanceMatrix[3].xyz; float e = length(instanceMatrix[1].xyz); vec3 v = b - cameraPosition; float l = length(v.xz); vec3 dr = normalize(vec3(-v.z, 0.0, v.x));
           vec3 p = b + (dr * position.x + vec3(0.0, position.y, 0.0)) * e; vUv = uv; vT = teinte; vMonde = p;
           vec2 s = normalize(vec2(${SOLEIL.x.toFixed(4)}, ${SOLEIL.z.toFixed(4)})); vC = dot(dr.xz, s) * (uv.x - 0.5) * 2.0 - dot(normalize(v.xz), s) * 0.55;
           gl_Position = l < proche ? vec4(0.0, 0.0, -2.0, 1.0) : projectionMatrix * viewMatrix * vec4(p, 1.0); }`,
       fragmentShader: `#include <fog_pars_fragment>
-        uniform sampler2D map; uniform vec3 amb; varying vec2 vUv; varying float vC; varying float vT;
+        uniform sampler2D map; uniform vec3 amb; varying vec2 vUv; varying float vC; varying vec3 vT;
         void main(){ vec4 t = texture2D(map, vUv); if (t.a < 0.30) discard; vec3 c = t.rgb / max(t.a, 0.5) * vT; float hh = vUv.y;
           float so = clamp(vC * 0.8 + 0.38, 0.0, 1.0) * (0.35 + 0.65 * hh);
           vec3 r = c * mix(amb * (0.32 + 0.55 * hh) + vec3(2.7, 2.15, 1.45) * so, vec3(0.235, 0.262, 0.290) * (0.45 + 0.75 * hh) + 0.12 * so, fogNear); r = mix(r, c * (vec3(0.44, 0.50, 0.57) * (0.45 + 0.70 * hh) + vec3(0.62, 0.58, 0.50) * so), fogColor.r);
@@ -274,7 +274,7 @@ const Vegetation = (() => {
 
   let proches = {}, loins = [], grandes = [], herbe = null, distance = 80;
   const M = new THREE.Matrix4(), Qr = new THREE.Quaternion(), Y = V(0, 1, 0), P = V(0, 0, 0), S = V(1, 1, 1), couleur = new THREE.Color();
-  const matrice = o => { Qr.setFromAxisAngle(Y, o.a); if (o.anim && o.anim.angle) Qr.premultiply(Qa.setFromAxisAngle(axe.set(o.anim.dz, 0, -o.anim.dx).normalize(), o.anim.angle)); return M.compose(P.set(o.x, o.y, o.z), Qr, S.setScalar(o.e)); };
+  const teindre = o => o.c ? couleur.setRGB(o.c[0] * o.teinte, o.c[1] * o.teinte, o.c[2] * o.teinte) : couleur.setScalar(o.teinte), matrice = o => { Qr.setFromAxisAngle(Y, o.a); if (o.anim && o.anim.angle) Qr.premultiply(Qa.setFromAxisAngle(axe.set(o.anim.dz, 0, -o.anim.dx).normalize(), o.anim.angle)); return M.compose(P.set(o.x, o.y, o.z), Qr, S.setScalar(o.e)); };
 
   const images = [], niveaux = {}, ombres = {}, portee = t => t === "buisson" || t === "arbuste" || t === "arbusteN" ? 95 : Math.min(200, LOIN.value);
   function paquets(liste) { const p = new Map(); for (const o of liste) { const nord = o.z < -545, T = nord ? 512 : 256, c = nord + "," + Math.floor(o.x / T) + "," + Math.floor(o.z / T); if (!p.has(c)) p.set(c, []); p.get(c).push(o); } return p.values(); }
@@ -315,8 +315,8 @@ const Vegetation = (() => {
         // Les images lointaines sont regroupées par carrés de 256 m, pour ignorer ceux qui sont hors champ.
         const im = materiauImage(photographier(rendu, g, mat[0], H, L, t.startsWith("sapinN"))); im.uniforms.proche.value = LOIN.value;
         for (const l of paquets(liste)) {
-          const geo = plan.clone(), m = new THREE.InstancedMesh(geo, im, l.length), te = new Float32Array(l.length);
-          l.forEach((o, i) => { m.setMatrixAt(i, matrice(o)); te[i] = o.teinte; }); geo.setAttribute("teinte", new THREE.InstancedBufferAttribute(te, 1));
+          const geo = plan.clone(), m = new THREE.InstancedMesh(geo, im, l.length), te = new Float32Array(l.length * 3);
+          l.forEach((o, i) => { m.setMatrixAt(i, matrice(o)); teindre(o).toArray(te, i * 3); }); geo.setAttribute("teinte", new THREE.InstancedBufferAttribute(te, 3));
           m.computeBoundingSphere(); m.boundingSphere.radius += 6; m.layers.enable(1); scene.add(m); loins.push(m); lot(m, l, 1250); if (!images.includes(im)) images.push(im);
         }
       } else {
@@ -325,7 +325,7 @@ const Vegetation = (() => {
         const ml = base0.clone(), avant = base0.onBeforeCompile; ml.customProgramCacheKey = () => "loin" + t + base0.customProgramCacheKey();
         ml.onBeforeCompile = (s, r) => { avant && avant(s, r); s.vertexShader = s.vertexShader.replace("#include <project_vertex>", `#include <project_vertex>
           if (distance(instanceMatrix[3].xz, cameraPosition.xz) < ${portee(t).toFixed(1)}) gl_Position = vec4(0.0, 0.0, -2.0, 1.0);`); };
-        for (const l of paquets(objets.filter(o => o.type === t))) { const m = new THREE.InstancedMesh(gLoin, ml, l.length); l.forEach((o, i) => { m.setMatrixAt(i, matrice(o)); m.setColorAt(i, couleur.setScalar(o.teinte)); o.loin = m; o.rang = i; }); m.computeBoundingSphere(); m.boundingSphere.radius += 6; scene.add(m); lot(m, l, t.startsWith("rocher") ? 620 : t.startsWith("arbuste") ? 300 : 480); }
+        for (const l of paquets(objets.filter(o => o.type === t))) { const m = new THREE.InstancedMesh(gLoin, ml, l.length); l.forEach((o, i) => { m.setMatrixAt(i, matrice(o)); m.setColorAt(i, teindre(o)); o.loin = m; o.rang = i; }); m.computeBoundingSphere(); m.boundingSphere.radius += 6; scene.add(m); lot(m, l, t.startsWith("rocher") ? 620 : t.startsWith("arbuste") ? 300 : 480); }
       }
     }
     if (q.herbe) creerHerbe(scene, q);
@@ -383,10 +383,10 @@ const Vegetation = (() => {
     const n = {}, na = {}, no = {}; for (const t of TYPES) { n[t] = 0; na[t] = [0, 0, 0]; no[t] = 0; }
     const poser = (l, i) => { for (const m of l) { m.setMatrixAt(i, M); m.setColorAt(i, couleur); } };
     for (const pres of [true, false]) { for (const o of liste) { if (o.d2 < 105 * 105 !== pres) continue;
-      if (o.h > 0) { const d = Math.sqrt(o.d2), N = niveaux[o.type]; let pret = false; const prep = () => { if (!pret) { matrice(o); couleur.setScalar(o.teinte); pret = true; } };
+      if (o.h > 0) { const d = Math.sqrt(o.d2), N = niveaux[o.type]; let pret = false; const prep = () => { if (!pret) { matrice(o); teindre(o); pret = true; } };
         if (o.vu) for (let k = 0; k < 3; k++) { const a = k ? (k === 1 ? PRES.value : MI.value) - 7 : -1, b = [PRES.value, MI.value, LOIN.value][k] + 7; if (d >= a && d <= b && na[o.type][k] < N[k][0].instanceMatrix.count) { prep(); poser(N[k], na[o.type][k]++); } }
         if (pres && o.d2 < 80 * 80 && no[o.type] < 260) { prep(); for (const m of ombres[o.type]) m.setMatrixAt(no[o.type], M); no[o.type]++; } continue; }
-      const r = portee(o.type) + 7; if (o.d2 > r * r) continue; const l = proches[o.type], i = n[o.type]; if (i >= l[0].instanceMatrix.count) continue; matrice(o); couleur.setScalar(o.teinte); poser(l, i); n[o.type]++;
+      const r = portee(o.type) + 7; if (o.d2 > r * r) continue; const l = proches[o.type], i = n[o.type]; if (i >= l[0].instanceMatrix.count) continue; matrice(o); teindre(o); poser(l, i); n[o.type]++;
     } if (pres) for (const t of TYPES) for (const m of proches[t] || []) m.pres = n[t]; }
     const envoyer = (m, c) => { m.count = c; m.visible = c > 0; for (const [a, k] of [[m.instanceMatrix, 16], [m.instanceColor, 3]]) { a.clearUpdateRanges(); if (c) { a.addUpdateRange(0, c * k); a.needsUpdate = true; } } };
     for (const t of TYPES) { for (const m of proches[t] || []) envoyer(m, n[t]); if (niveaux[t]) { niveaux[t].forEach((l, k) => l.forEach(m => envoyer(m, na[t][k]))); for (const m of ombres[t]) { envoyer(m, no[t]); m.vrai = no[t]; m.count = 0; } } }

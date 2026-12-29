@@ -88,23 +88,49 @@ const Routes = (() => {
   const S_SORTIE = 1905, S_RETOUR = 3165;
   // Route du Nord : quitte le circuit en forêt, franchit le pont, fait le tour du mont enneigé, traverse la ville et retrouve le circuit.
   const nord = ouverte([...raccord(circuit, S_SORTIE, -1),
-    ...[[-512, -345], [-482, -450], [-450, -580], [-438, -662], [-438, -690], [-438, -760], [-438, -830], [-438, -900], [-438, -962], [-438, -990], [-462, -1100], [-520, -1215], [-530, -1340], [-455, -1450], [-430, -1570], [-500, -1690], [-520, -1810], [-440, -1925], [-310, -1985], [-170, -1960], [-60, -2010], [70, -2075], [220, -2050], [330, -1960], [350, -1840], [430, -1740], [530, -1660], [545, -1550], [480, -1450], [447, -1350], [440, -1250], [440, -1100], [436, -960], [412, -830], [392, -700], [402, -585]].map(p => V3(...p)),
+    ...[[-512, -345], [-482, -450], [-450, -580], [-438, -662], [-438, -690], [-438, -760], [-438, -830], [-438, -900], [-438, -962], [-438, -990], [-462, -1100], [-520, -1215], [-530, -1340], [-455, -1450], [-430, -1570], [-500, -1690], [-520, -1810], [-440, -1925], [-310, -1985], [-170, -1960], [-60, -2010], [70, -2075], [220, -2050], [330, -1960], [350, -1840], [430, -1745], [532, -1668], [552, -1575], [508, -1492], [466, -1410], [444, -1320], [440, -1230], [452, -1140], [463, -1050], [453, -965], [431, -880], [407, -795], [393, -700], [402, -585]].map(p => V3(...p)),
     ...raccord(circuit, S_RETOUR, -1, -1).reverse()]);
   const sPres = (t, x, z) => t.situer(x, z, -1).s;
   // Route des Rives : relie la ville au pont en longeant la gorge. Avec la route du Nord, elle ferme le circuit des neiges.
-  const S_VILLE = sPres(nord, 437, -985), S_PONT = sPres(nord, -500, -1175);
-  const rive = ouverte([...raccord(nord, S_VILLE, 1), ...[[411, -886], [370, -846], [305, -836], [240, -868], [180, -935], [105, -1010], [0, -1040], [-110, -1012], [-225, -990], [-335, -1030]].map(p => V3(...p)), ...raccord(nord, S_PONT, 1, -1).reverse()]);
+  const S_VILLE = sPres(nord, 452, -962), S_PONT = sPres(nord, -500, -1175);
+  const rive = ouverte([...raccord(nord, S_VILLE, 1), ...[[409, -862], [364, -833], [302, -829], [240, -858], [184, -925], [106, -1006], [0, -1040], [-110, -1012], [-225, -990], [-335, -1030]].map(p => V3(...p)), ...raccord(nord, S_PONT, 1, -1).reverse()]);
 
   const liste = [ // l'ordre donne la priorité : aux croisements, la première route garde son revêtement
     { nom: "Circuit du Grand Virage", t: circuit, W: LARGE }, { nom: "Route du Nord", t: nord, W: LARGE }, { nom: "Route des Rives", t: rive, W: LARGE }
   ];
-  // Rues de la ville
-  const rue = (nom, W, pts) => liste.push({ nom, W, rue: true, t: ouverte(pts.map(p => V3(...p))) });
-  rue("Rue de l'Église", 3.9, [[440.5, -1268], [405, -1266], [372, -1240], [356, -1190], [352, -1130], [358, -1070], [378, -1030], [405, -1012], [438, -1008]]);
-  rue("Rue des Tilleuls", 3.9, [[441, -1300], [480, -1297], [515, -1275], [532, -1230], [536, -1170], [530, -1110], [518, -1060], [495, -1030], [470, -1022], [438, -1022]]);
-  rue("Rue du Marché", 3.9, [[353, -1140], [385, -1143], [415, -1146], [440, -1147], [470, -1147], [505, -1144], [535, -1142]]);
-  rue("Rue Basse", 3.5, [[440, -1085], [470, -1084], [498, -1087], [524, -1088]]);
-  rue("Rue du Four", 3.5, [[354, -1200], [380, -1203], [410, -1206], [440, -1207]]);
+  // ---------- Rues de Valbrume ----------
+  // L'avenue (route du Nord) traverse la ville ; le boulevard la croise ; les rues forment des îlots irréguliers, reliés par des ruelles.
+  // LT : largeur du trottoir. genre : boulevard, rue ou ruelle.
+  const rue = (nom, genre, pts) => liste.push({ nom, genre, W: { boulevard: 5.2, rue: 4.2, ruelle: 2.9 }[genre], LT: { boulevard: 3.4, rue: 2.2, ruelle: 1.1 }[genre], rue: true, t: ouverte(pts.map(p => V3(...p))) });
+  liste[0].LT = liste[2].LT = 2.2; liste[1].LT = 4.4;
+  rue("Boulevard de la Gare", "boulevard", [[155.6, -1170.7], [205, -1186], [255, -1194], [342, -1206], [395, -1217], [440, -1226], [500, -1228], [560, -1219], [612, -1206], [668, -1194], [722, -1190]]);
+  rue("Boulevard des Alpes", "boulevard", [[452, -962], [492, -957], [535, -956], [585, -944], [640, -938], [704.4, -951]]);
+  // Quartier est
+  rue("Rue des Tilleuls", "rue", [[548, -1424], [543, -1385], [551, -1310], [560, -1219], [557, -1135], [548, -1045], [534, -956], [512, -890], [470, -850], [418, -835]]);
+  rue("Rue des Écoles", "rue", [[640, -1392], [651, -1340], [661, -1270], [668, -1194], [663, -1105], [652, -1020], [640, -938], [606, -880], [560, -862], [508, -884]]);
+  rue("Rue du Nord", "rue", [[456, -1378], [498, -1384], [543, -1386], [592, -1376], [648, -1352]]);
+  rue("Rue du Moulin", "rue", [[442, -1300], [496, -1302], [551, -1308], [604, -1296], [657, -1290], [718, -1284]]);
+  rue("Rue du Marché", "rue", [[451, -1147], [502, -1143], [557, -1138], [610, -1124], [663, -1112], [716, -1098]]);
+  rue("Rue Basse", "rue", [[463, -1055], [504, -1052], [548, -1046], [600, -1032], [653, -1024], [712, -1030]]);
+  rue("Rue des Sorbiers", "rue", [[717, -1289], [728, -1230], [722, -1190], [719, -1120], [713, -1030], [700, -950]]);
+  // Quartier ouest
+  rue("Rue de l'Église", "rue", [[372, -1398], [352, -1345], [343, -1280], [342, -1206], [337, -1120], [340, -1030], [351, -940], [343, -830]]);
+  rue("Rue des Vergers", "rue", [[285.6, -1356.4], [262, -1290], [255, -1194], [240, -1110], [236, -1015], [244, -930], [233, -862]]);
+  rue("Rue du Four", "rue", [[461, -1394], [415, -1402], [372, -1396], [325, -1378], [284, -1350]]);
+  rue("Rue Haute", "rue", [[443, -1312], [392, -1306], [345, -1296], [303, -1300], [262, -1290]]);
+  rue("Rue Saint-Jean", "rue", [[455, -1118], [420, -1122], [380, -1125], [337, -1118], [288, -1112], [240, -1108], [190, -1104]]);
+  rue("Rue des Lavandières", "rue", [[463, -1028], [405, -1022], [340, -1028], [290, -1018], [236, -1014], [171.8, -1024.8]]);
+  rue("Rue du Pont", "rue", [[446, -936], [398, -931], [351, -938], [298, -940], [244, -930]]);
+  rue("Chemin des Prés", "rue", [[160, -1172], [176, -1140], [190, -1104], [180, -1060], [176, -1024]]);
+  // Ruelles du vieux centre et passages entre les îlots
+  rue("Ruelle du Puits", "ruelle", [[392, -1217], [398, -1172], [390, -1124]]);
+  rue("Ruelle des Remparts", "ruelle", [[395, -1123], [404, -1072], [397, -1023]]);
+  rue("Passage du Cloître", "ruelle", [[338, -1160], [366, -1166], [397, -1168]]);
+  rue("Ruelle du Lavoir", "ruelle", [[290, -1112], [296, -1066], [291, -1018]]);
+  rue("Passage des Arts", "ruelle", [[502, -1228], [508, -1186], [503, -1143]]);
+  rue("Ruelle Neuve", "ruelle", [[606, -1125], [611, -1080], [601, -1032]]);
+  rue("Ruelle des Jardins", "ruelle", [[604, -1297], [608, -1252], [612, -1206]]);
+  rue("Ruelle du Four", "ruelle", [[400, -1401], [404, -1352], [396, -1306]]);
   liste.forEach((r, i) => { r.rang = i; });
 
   // Recherche rapide de la route la plus proche : les points sont rangés dans des cases de 24 m.
@@ -113,11 +139,10 @@ const Routes = (() => {
   const LOIN = { distance: 999, d: 999, s: 0, i: 0, y: 0, r: liste[0], bord: 999 };
   // Pour chaque route voisine : f(route, indice du point le plus proche, distance²)
   function voisines(x, z, f) {
-    const a = Math.floor(x / C) + 2048, b = Math.floor(z / C) + 2048, md = voisines.d, mi = voisines.i; md.fill(1e9);
-    for (let u = -1; u <= 1; u++) for (let v = -1; v <= 1; v++) { const l = cases.get(cle(a + u, b + v)); if (l) for (let k = 0; k < l.length; k += 2) { const t = liste[l[k]].t, i = l[k + 1], d = (x - t.x[i]) ** 2 + (z - t.z[i]) ** 2; if (d < md[l[k]]) { md[l[k]] = d; mi[l[k]] = i; } } }
-    for (let k = 0; k < liste.length; k++) if (md[k] < 1e8) f(liste[k], mi[k], md[k]);
+    const a = Math.floor(x / C) + 2048, b = Math.floor(z / C) + 2048, vues = [], pos = []; // pas de tableau partagé : la fonction s'appelle parfois elle-même
+    for (let u = -1; u <= 1; u++) for (let v = -1; v <= 1; v++) { const l = cases.get(cle(a + u, b + v)); if (l) for (let k = 0; k < l.length; k += 2) { const t = liste[l[k]].t, i = l[k + 1], d = (x - t.x[i]) ** 2 + (z - t.z[i]) ** 2; let j = vues.indexOf(l[k]); if (j < 0) { j = vues.length; vues.push(l[k]); pos.push(i, d); } else if (d < pos[j * 2 + 1]) { pos[j * 2] = i; pos[j * 2 + 1] = d; } } }
+    if (vues.length > 1) { const o = vues.map((_, j) => j).sort((p, q) => vues[p] - vues[q]); for (const j of o) f(liste[vues[j]], pos[j * 2], pos[j * 2 + 1]); } else if (vues.length) f(liste[vues[0]], pos[0], pos[1]);
   }
-  voisines.d = new Float64Array(liste.length); voisines.i = new Int32Array(liste.length);
   // Position par rapport à UNE route, à partir du point le plus proche. Au-delà d'une extrémité ouverte, la route n'existe plus.
   function local(r, i, x, z) {
     const t = r.t, dx = x - t.x[i], dz = z - t.z[i], le = dx * t.tx[i] + dz * t.tz[i], fin = !t.ferme && ((i === 0 && le < 0) || (i === t.N - 1 && le > 0)), l = borner(le, -t.pas, t.pas), v = t.m(i + (l > 0 ? 1 : -1)), d = dx * -t.tz[i] + dz * t.tx[i];
@@ -138,7 +163,7 @@ const Piste = (() => {
     const L = cum[p.length], n = Math.round(L / 3), pts = []; for (let i = 0, k = 0; i < n; i++) { const s = i * L / n; while (cum[k + 1] < s) k++; const t = (s - cum[k]) / (cum[k + 1] - cum[k]), q = p[(k + 1) % p.length]; pts.push({ x: melange(p[k].x, q.x, t), z: melange(p[k].z, q.z, t), y: 0 }); }
     return creerTrace(pts, L, true);
   }
-  const S_NEIGES = nord.situer(440, -1335, -1).s; // départ du circuit des neiges : l'entrée nord de la ville
+  const S_NEIGES = nord.situer(508, -1492, -1).s; // départ du circuit des neiges : l'entrée nord de la ville
   const parcours = {
     origine: { nom: "Origine", t: circuit },
     neiges: { nom: "Neiges", t: boucle([[nord, S_NEIGES, Routes.S_VILLE], [rive, 0, rive.longueur], [nord, Routes.S_PONT, S_NEIGES]]) },

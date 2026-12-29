@@ -25,6 +25,25 @@ const ModeleVoiture = (() => {
       large: [[-2.0, .93], [-1.6, .985], [-1.24, 1.0], [-.7, .89], [0, .85], [.6, .885], [1.3, .965], [1.7, .945], [1.94, .91]],
       parebrise: [.32, 1.25], lunette: [-1.50, -.55], vitre: [-.82, .94], gb: .66, gt: .48 }
   ];
+  // Variantes de ville : mêmes carrosseries, mêmes matières et mêmes roues que les voitures de course, avec d'autres silhouettes.
+  const VILLE = [
+    { nom: "Mistral", aileron: 0, prise: .6, capot: 1, // compacte à hayon
+      toit: [[-2.0, .90], [-1.86, 1.05], [-1.55, 1.27], [-.95, 1.395], [-.3, 1.425], [.25, 1.375], [.72, 1.14], [1.02, .945], [1.5, .845], [1.94, .655]],
+      ceinture: [[-2.0, .82], [-1.6, .90], [-1.2, .915], [-.5, .875], [.4, .85], [1.0, .845], [1.35, .815], [1.94, .605]],
+      large: [[-2.0, .88], [-1.6, .925], [-1.24, .938], [-.7, .895], [0, .875], [.6, .885], [1.3, .925], [1.7, .91], [1.94, .87]], parebrise: [.30, .98], lunette: [-1.93, -1.52], vitre: [-1.36, .74], gb: .73, gt: .565 },
+    { nom: "Bora", aileron: 0, prise: .6, capot: 1, // break familial
+      toit: [[-2.0, .91], [-1.90, 1.08], [-1.70, 1.255], [-1.1, 1.355], [-.4, 1.385], [.2, 1.33], [.70, 1.09], [1.02, .915], [1.5, .815], [1.94, .645]],
+      ceinture: [[-2.0, .82], [-1.6, .885], [-1.2, .89], [-.5, .845], [.4, .815], [1.0, .82], [1.35, .80], [1.94, .60]],
+      large: [[-2.0, .90], [-1.6, .94], [-1.24, .955], [-.7, .895], [0, .87], [.6, .885], [1.3, .935], [1.7, .92], [1.94, .885]], parebrise: [.26, .98], lunette: [-1.95, -1.66], vitre: [-1.52, .72], gb: .72, gt: .55 },
+    { nom: "Autan", aileron: 0, prise: .7, capot: 1, // tout-chemin
+      toit: [[-2.0, .97], [-1.88, 1.17], [-1.62, 1.44], [-1.0, 1.575], [-.3, 1.60], [.28, 1.55], [.76, 1.29], [1.05, 1.06], [1.5, .945], [1.94, .69]],
+      ceinture: [[-2.0, .88], [-1.6, .985], [-1.2, 1.0], [-.5, .975], [.4, .95], [1.0, .945], [1.35, .90], [1.94, .63]],
+      large: [[-2.0, .92], [-1.6, .965], [-1.24, .98], [-.7, .935], [0, .915], [.6, .925], [1.3, .965], [1.7, .945], [1.94, .90]], parebrise: [.34, 1.02], lunette: [-1.93, -1.54], vitre: [-1.42, .78], gb: .765, gt: .60 },
+    { nom: "Zéphyr", aileron: 0, prise: .7, capot: 1, // berline à coffre
+      toit: [[-2.0, .895], [-1.75, .935], [-1.45, 1.00], [-1.0, 1.235], [-.45, 1.365], [.1, 1.355], [.62, 1.12], [1.0, .905], [1.5, .80], [1.94, .645]],
+      ceinture: [[-2.0, .82], [-1.6, .885], [-1.2, .89], [-.5, .835], [.4, .805], [1.0, .815], [1.35, .795], [1.94, .60]],
+      large: [[-2.0, .90], [-1.6, .945], [-1.24, .96], [-.7, .895], [0, .87], [.6, .885], [1.3, .935], [1.7, .92], [1.94, .885]], parebrise: [.22, .97], lunette: [-1.44, -.62], vitre: [-1.12, .68], gb: .71, gt: .535 }
+  ];
   const BAS = [[-2.0, .30], [-1.75, .235], [-1, .165], [1.2, .15], [1.7, .155], [1.94, .175]];
 
   function courbe(t, z) { // courbe lisse passant par les points donnés
@@ -107,9 +126,13 @@ const ModeleVoiture = (() => {
     const v2 = a => `vec2(${a[0].toFixed(3)}, ${a[1].toFixed(3)})`;
     m.onBeforeCompile = s => {
       Object.assign(s.uniforms, etat);
-      s.vertexShader = s.vertexShader.replace("void main() {", "attribute vec3 dessin; attribute float forme, zone; varying vec4 vF; varying vec4 vP; void main() { vF = vec4(dessin, forme); vP = vec4(position, zone);");
+      s.vertexShader = s.vertexShader.replace("void main() {", `attribute vec3 dessin; attribute float forme, zone; varying vec4 vF; varying vec4 vP; varying vec3 vOeil; void main() { vF = vec4(dessin, forme); vP = vec4(position, zone); { mat4 mo = modelMatrix;
+ #ifdef USE_INSTANCING
+ mo = mo * instanceMatrix;
+ #endif
+ vOeil = transpose(mat3(mo)) * (cameraPosition - mo[3].xyz); }`);
       s.fragmentShader = s.fragmentShader.replace("void main() {", `
-        varying vec4 vF; varying vec4 vP; uniform float frein, phares;
+        varying vec4 vF; varying vec4 vP; varying vec3 vOeil; uniform float frein, phares;
         float boite(vec2 p, vec2 c, vec2 h, float r){ vec2 q = abs(p - c) - h + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
         float plein(float d){ float w = max(fwidth(d), 0.0008); return 1.0 - smoothstep(-w, w, d); }
         float trait(float d, float l){ float w = max(fwidth(d), 0.0008); return (1.0 - smoothstep(l - w * 0.5, l + w, abs(d))) * min(1.0, 2.2 * l / w); }
@@ -161,12 +184,20 @@ const ModeleVoiture = (() => {
           col = mix(col, vec3(0.62), plaque * (0.85 + 0.15 * step(0.030, abs(Yy - 0.555))));
           if (plaque > 0.5 && abs(Yy - 0.555) < 0.034 && X < 0.215) { float g0 = grain(vec2(floor(vF.x * 23.0), 0.0) + 3.0); vec2 fl = fract(vec2(vF.x * 23.0, (Yy - 0.521) / 0.068)); float bar = step(0.22, fl.x) * step(fl.x, 0.80) * (1.0 - step(0.40, fl.x) * step(fl.x, 0.62) * step(0.18, fl.y) * step(fl.y, g0 > 0.5 ? 0.42 : 0.82)); col = mix(col, vec3(0.02), bar * step(0.12, fract(X * 3.4 + 0.1))); }
           col = mix(col, vec3(0.020, 0.021, 0.024), phare); col = mix(col, vec3(0.20), proj); col = mix(col, vec3(0.045, 0.002, 0.002), bloc + barre);
-          col = mix(col, vec3(0.006, 0.008, 0.010), vitre); col = mix(col, vec3(0.006), clamp(joint + montant + j * 0.94 + poignee * 0.8, 0.0, 1.0));
+          // Derrière les vitres teintées : sièges, tableau de bord, et le jour qui traverse d'un côté à l'autre.
+          vec3 dedans = vec3(0.006, 0.008, 0.010); float jour = 0.0;
+          if (vitre > 0.01) { vec3 o = vP.xyz, di = normalize(o - vOeil); float bloque = 0.0, yT = ${Math.max(...M.toit.map(t => t[1])).toFixed(3)};
+            for (int k = 0; k < 2; k++) { float zs = k == 0 ? -0.02 : -0.80, ts = (zs - o.z) / (abs(di.z) < 1e-3 ? 1e-3 : di.z); vec3 h = o + di * ts; if (ts > 0.0 && abs(h.x) < 0.64) { float si = max(plein(boite(vec2(abs(h.x) - 0.34, h.y), vec2(0.0, yT - 0.62), vec2(0.23, 0.30), 0.10)), plein(boite(vec2(abs(h.x) - 0.34, h.y), vec2(0.0, yT - 0.235), vec2(0.115, 0.075), 0.05))); if (bloque < 0.5) dedans = mix(dedans, vec3(0.030, 0.028, 0.026) * (0.55 + 0.9 * smoothstep(yT - 0.7, yT - 0.2, h.y)), si); bloque = max(bloque, si); } }
+            float tx = (sign(di.x) * 0.70 - o.x) / (abs(di.x) < 1e-3 ? 1e-3 : di.x); vec3 e = o + di * tx; jour = (1.0 - bloque) * step(0.0, tx) * smoothstep(yT - 0.50, yT - 0.44, e.y) * (1.0 - smoothstep(yT - 0.13, yT - 0.08, e.y)) * step(VI.x, e.z) * step(e.z, VI.y + 0.1) * smoothstep(0.03, 0.05, abs(e.z + 0.30)); }
+          col = mix(col, dedans, vitre); col = mix(col, vec3(0.006), clamp(joint + montant + j * 0.94 + poignee * 0.8, 0.0, 1.0));
           col *= mix(0.42, 1.0, smoothstep(0.12, 0.40, Yy)); diffuseColor.rgb = col;
           float mat0 = clamp(carb * 0.8 + trou + joint + j, 0.0, 1.0), verre = clamp(vitre + phare + bloc + barre, 0.0, 1.0) * (1.0 - proj);`)
       .replace("#include <roughnessmap_fragment>", "float roughnessFactor = mix(mix(roughness, 0.55, mat0), 0.05, verre);")
       .replace("#include <metalnessmap_fragment>", "float metalnessFactor = metalness * (1.0 - clamp(mat0 + verre + noir + plaque, 0.0, 1.0));")
       .replace("#include <emissivemap_fragment>", `
+          #ifdef USE_FOG
+          totalEmissiveRadiance += vitre * jour * cielBase(normalize(vec3(0.3, 0.12, 0.5))) * vec3(0.20, 0.235, 0.23);
+          #endif
           totalEmissiveRadiance += vec3(1.0, 0.96, 0.88) * (sig * (1.2 + 6.0 * phares) + proj * (0.25 + 7.0 * phares * phares));
           totalEmissiveRadiance += vec3(1.0, 0.020, 0.010) * feu * (2.2 + 4.0 * phares + 14.0 * frein) + vec3(0.30, 0.004, 0.002) * bloc * (0.10 + 0.9 * frein);`)
       .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
@@ -291,5 +322,32 @@ const ModeleVoiture = (() => {
     }
     return { groupe, poser, etat };
   }
-  return { creer, MODELES, COULEURS };
+
+  // ---------- Voitures en stationnement ----------
+  // Les vraies carrosseries, dessinées par lots (une seule commande par modèle), avec trois finesses selon la distance.
+  const TEINTES = [0x9aa0a5, 0x9aa0a5, 0x0b0c0e, 0x25282b, 0x55595c, 0xc9c7c0, 0xc9c7c0, 0x0a2a6b, 0x1d3f63, 0x7e0a0a, 0x0b3a24, 0x5b4a35, 0xc2410a, 0xd99a06, 0x6d8791, 0x8a7a63];
+  function creerParc(scene, liste) { // liste : { x, y, z, cap, tangage, modele (0 à 6), teinte }
+    if (!pneuG) roues(); const T = [...VILLE, ...MODELES], n = liste.length, etat = { frein: { value: 0 }, phares: { value: .12 }, turbo: { value: 0 }, temps: { value: 0 } }, lots = [], M4 = () => new THREE.Matrix4();
+    const lot = (g, m, max, o = {}) => { const i = new THREE.InstancedMesh(g, m, Math.max(1, max)); i.count = 0; i.visible = false; i.frustumCulled = false; i.receiveShadow = !o.ombre; i.castShadow = !!o.ombre; if (o.couleur) i.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, max) * 3), 3); if (o.reflet) i.layers.enable(1); scene.add(i); lots.push(i); return i; };
+    const metal = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: .9, roughness: .30 }), noir = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: .25, roughness: .48 }), pneu = new THREE.MeshStandardMaterial({ color: 0x0c0c0d, roughness: .86 }), etr = new THREE.MeshStandardMaterial({ color: 0x55585a, roughness: .4, metalness: .6 }), vide = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }), retroM = new THREE.MeshStandardMaterial({ color: 0x0a0a0b, roughness: .22 });
+    const sol = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, vertexShader: "varying vec2 vP; void main(){ vP = uv * 2.0 - 1.0; gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4(position, 1.0); }", fragmentShader: "varying vec2 vP; void main(){ vec2 q = abs(vP) * vec2(1.42, 2.65); vec2 e = max(q - vec2(0.72, 1.90), 0.0); float a = 1.0 - smoothstep(0.0, 0.62, length(e)); gl_FragColor = vec4(0.0, 0.0, 0.0, a * a * 0.90); }" });
+    const modeles = T.map((M, k) => { const mes = liste.filter(v => v.modele === k); if (!mes.length) return null; const blanc = { c: 0xffffff, m: .45 }, fin = materiauCarrosserie(M, blanc, etat, true), std = materiauCarrosserie(M, blanc, etat, false), c = mes.length;
+      const simple = M.simple ||= carrosserie(M, 34, 20, 6, false), loin = carrosserie(M, 16, 12, 3, false);
+      return { M, mes, pres: lot(M.moyen ||= carrosserie(M, 70, 48, 16, true), fin, Math.min(c, 12), { couleur: true }), mi: lot(simple, std, c, { couleur: true, reflet: true }), loin: lot(loin, std, c, { couleur: true }), pieces: lot(piecesG[M.nom] ||= pieces(M), noir, Math.min(c, 30)), retro: lot(ferG[M.nom] ||= retros(M), retroM, Math.min(c, 40)), ombre: lot(loin, vide, Math.min(c, 40), { ombre: true }) }; }).filter(Boolean);
+    const rp = lot(pneuG, pneu, 80), rj = lot(janteG, metal, 80), re = lot(etrierG, etr, 80), sp = lot(pneuS, pneu, n * 4), sj = lot(janteS, metal, n * 4), so = lot(new THREE.PlaneGeometry(2.84, 5.3).rotateX(-Math.PI / 2).translate(0, .035, 0), sol, n); so.receiveShadow = false;
+    const q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, "YXZ"), un = new THREE.Vector3(1, 1, 1), col = new THREE.Color(), R = M4();
+    for (const m of modeles) for (const v of m.mes) { v.M = M4().compose(new THREE.Vector3(v.x, v.y, v.z), q.setFromEuler(e.set(-(v.tangage || 0), v.cap, v.roulis || 0)), un); v.roues = []; for (const [z, av] of [[AV, 1], [AR, 0]]) for (const s of [-1, 1]) v.roues.push(v.M.clone().multiply(M4().makeRotationY((s < 0 ? Math.PI : 0) + (av ? v.braque || 0 : 0)).setPosition(s * (courbe(m.M.large, z) - .128), RAYON, z))); }
+    let vx = 1e9, vz = 0, vc = 9;
+    function suivre(camera) {
+      const { x, z } = camera.position, d3 = camera.getWorldDirection(un.clone()), cap = Math.atan2(d3.x, d3.z); if (Math.hypot(x - vx, z - vz) < 1.6 && Math.abs(angleCourt(cap - vc)) < .1) return; vx = x; vz = z; vc = cap;
+      etat.phares.value = .10 + .28 * Math.max(METEO.value, HIVER.value.r); for (const l of lots) l.count = 0; const mettre = (l, M, c) => { if (l.count >= l.instanceMatrix.count) return false; l.setMatrixAt(l.count, M); if (c !== undefined) l.setColorAt(l.count, col.setHex(c)); l.count++; return true; };
+      for (const m of modeles) { const vus = []; for (const v of m.mes) { v.d = Math.hypot(v.x - x, v.z - z); if (v.d < 330) vus.push(v); } vus.sort((a, b) => a.d - b.d);
+        for (const v of vus) { if (v.d < 62) mettre(m.ombre, v.M); if (v.d > 9 && ((v.x - x) * d3.x + (v.z - z) * d3.z) / v.d < .15) continue; // derrière la caméra : seule l'ombre compte
+          if (v.d < 15 && mettre(m.pres, v.M, v.teinte)) { } else mettre(v.d < 75 ? m.mi : m.loin, v.M, v.teinte); if (v.d < 48) mettre(m.pieces, v.M); if (v.d < 90) mettre(m.retro, v.M); if (v.d < 120) mettre(so, v.M);
+          for (const r of v.roues) if (v.d < 14 && rp.count < 80) { mettre(rp, r); mettre(rj, r); mettre(re, r); } else if (v.d < 140) { mettre(sp, r); mettre(sj, r); } } }
+      for (const l of lots) { l.visible = l.count > 0; if (l.count) { l.instanceMatrix.clearUpdateRanges(); l.instanceMatrix.addUpdateRange(0, l.count * 16); l.instanceMatrix.needsUpdate = true; if (l.instanceColor) l.instanceColor.needsUpdate = true; } }
+    }
+    return { suivre, liste, noms: T.map(m => m.nom) };
+  }
+  return { creer, creerParc, MODELES, VILLE, COULEURS, TEINTES };
 })();

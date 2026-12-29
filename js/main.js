@@ -23,7 +23,7 @@
   ciel.soleil.shadow.mapSize.set(q.ombre, q.ombre);
   await etape("Construction du paysage", 60, () => { Terrain.creerMasque(plantes.filter(o => o.h > 0)); scene.add(Terrain.maillageTerrain(Terrain.materiauSol(tex, q.details))); scene.add(Terrain.maillageRoute(Terrain.materiauRoute(tex, q.details, rendu.reflet))); if (q.reflet) scene.add(Terrain.maillageReflet()); });
   await etape("Arbres, rochers et herbe", 72, () => { Vegetation.creer(rendu.r, scene, tex, q); Decor.creer(scene); });
-  await etape("Le pont et la ville", 78, () => { Bati.preparer(tex); const m = Bati.materiau(tex, q.details, Ville.dessinerAtlas()); Ville.creer(scene, m); Pont.creer(scene, m); });
+  await etape("Le pont et la ville", 78, () => { Bati.preparer(tex); const e = Ville.dessinerAtlas(), m = Bati.materiau(tex, q.details, e); Ville.creer(scene, m, Bati.materiau(tex, q.details, e, true)); Pont.creer(scene, m); });
   const effets = new Effets(scene, tex, q), son = new Son(), avance = true;
   await etape("Lumière et reflets", 84, () => { for (const [t, s, m, h] of [[Routes.circuit, 18, 0, 0], [Routes.circuit, 1755, 1, 0], [Routes.nord, Routes.nord.situer(-440, -1925, -1).s, 0, 1]]) { const p = t.point(s), l = new THREE.Vector3(p.x, p.y + 1.6, p.z); camera.position.copy(l); Vegetation.suivre(camera, 0); ciel.suivre(p.x, p.y, p.z); scene.updateMatrixWorld(true); ciel.photographier(l, m, h); } });
 
@@ -39,7 +39,7 @@
     if (d.type === "ia") p.pilote = new Pilote(v, d.niveau, n); if (p.moi) moi = p; scene.add(p.vue.groupe); participants.push(p); v.piste = Piste.situer(v.x, v.z, v.indice); v.route = Routes.situer(v.x, v.z); return p;
   }
   // Points de départ de la balade : [route, distance]
-  const DEPARTS = { desert: () => [Routes.circuit, 60], foret: () => [Routes.circuit, 1840], pont: () => [Routes.nord, Terrain.PONT.s0 - 90], neige: () => [Routes.nord, Routes.nord.situer(-505, -1705, -1).s], ville: () => [Routes.nord, Routes.nord.situer(440, -1352, -1).s] };
+  const DEPARTS = { desert: () => [Routes.circuit, 60], foret: () => [Routes.circuit, 1840], pont: () => [Routes.nord, Terrain.PONT.s0 - 90], neige: () => [Routes.nord, Routes.nord.situer(-505, -1705, -1).s], ville: () => [Routes.nord, Routes.nord.situer(480, -1440, -1).s] };
   let lieu = null;
   function demarrer(c) { // c : { mode: "course" | "libre", parcours, depart, tours, voitures }
     config = c; vider(); mode = c.mode; Piste.choisir(c.parcours); Interface.dessinerFond(c.mode === "libre"); lieu = null; tours = c.tours; c.voitures.forEach((d, n) => ajouter(d, n)); if (mode === "libre" && DEPARTS[c.depart]) { const [t, s] = DEPARTS[c.depart](); participants.forEach((p, n) => { if (!p.v.placer) return; p.v.placer(s - grille(n)[0] * -1 * (n ? 1 : 0), grille(n)[1] * (n ? 1 : .9), t); Object.assign(p.avant, { x: p.v.x, y: p.v.y, z: p.v.z, cap: p.v.cap }); }); } chrono = 0; tFini = 0; etat = mode === "libre" ? "course" : "compte"; compte = 4.2; dernierBip = 9;

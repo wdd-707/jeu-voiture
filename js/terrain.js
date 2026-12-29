@@ -7,15 +7,20 @@ const Terrain = (() => {
   const grille = new Float32Array(GX * GZ), proche = new Float32Array(GX * GZ).fill(1e9), cirque = new Float32Array(GX * GZ).fill(1e9); // cirque : distance au circuit d'origine seul
 
   // ---------- Régions ----------
-  const VILLE = { x: 440, z: -1150, h: 16 }, GLACE = -33; // centre de la ville ; altitude de la rivière gelée
+  const VILLE = { x: 440, z: -1125, rx: 318, rz: 330 }, GLACE = -33; // la ville occupe un rectangle très arrondi ; altitude de la rivière gelée
+  // Places et parkings : le terrain y est parfaitement plat. { x, z, r }
   // 0 = forêt, 1 = désert
   function desert(x, z) { return lisse(-70, 90, x * 0.75 + z * 0.55 + Bruit.fbm(x / 170, z / 170, 3, graine + 40) * 190 - 40); }
-  const loinVille = (x, z) => Math.hypot(x - VILLE.x, (z - VILLE.z) / 1.15);
-  function neige(x, z) { if (z > -760) return 0; const b = Bruit.fbm(x / 90, z / 90, 3, graine + 90); return lisse(-800, -930, z + b * 90) * lisse(255, 400, loinVille(x, z) + b * 90); }
-  function ville(x, z) { return z > -780 ? 0 : 1 - lisse(150, 215, loinVille(x, z)); }
+  const loinVille = (x, z) => (Math.cbrt(Math.abs((x - VILLE.x) / VILLE.rx) ** 3 + Math.abs((z - VILLE.z) / VILLE.rz) ** 3) - 1) * 320; // distance au bord de la ville, négative à l'intérieur
+  // Sol de la ville : pente douce vers la montagne, petites ondulations.
+  const PLATS = [];
+  const ondule = (x, z) => 15.5 + 15 * lisse(-880, -1440, z) + 5 * Bruit.fbm(x / 230, z / 230, 2, graine + 71);
+  function solVille(x, z) { let h = ondule(x, z); for (const p of PLATS) { const d = Math.max(Math.abs(x - p.x), Math.abs(z - p.z)); if (d < p.r + 45) h = melange(p.h ??= ondule(p.x, p.z), h, lisse(p.r, p.r + 45, d)); } return h; }
+  function neige(x, z) { if (z > -760) return 0; const b = Bruit.fbm(x / 90, z / 90, 3, graine + 90); return lisse(-800, -930, z + b * 90) * lisse(45, 175, loinVille(x, z) + b * 70); }
+  function ville(x, z) { return z > -760 ? 0 : 1 - lisse(-6, 38, loinVille(x, z)); }
   // Le temps qu'il fait : pluie en forêt, neige dans le nord, éclaircie sur la ville et la route qui y mène.
   function climat(x, z) {
-    const n = z > -700 ? 0 : lisse(-790, -985, z) * lisse(265, 470, loinVille(x, z)), t = borner((z + 1300) / 900, 0, 1), beau = (1 - lisse(230, 430, Math.hypot(x - 440 - 25 * t, z - (-1300 + 900 * t)))) * lisse(-470, -620, z);
+    const n = z > -700 ? 0 : lisse(-790, -985, z) * lisse(50, 230, loinVille(x, z)), t = borner((z + 1300) / 900, 0, 1), beau = (1 - lisse(60, 250, Math.min(loinVille(x, z), Math.hypot(x - 440 - 25 * t, z - (-1300 + 900 * t)) - 170))) * lisse(-470, -620, z);
     return { pluie: (1 - lisse(.30, .72, desert(x, z))) * (1 - n) * (1 - beau), neige: n };
   }
 
@@ -41,7 +46,7 @@ const Terrain = (() => {
   }
   const PIC = { x: -40, z: -1530, r: 385, h: 250 };
   function extension(x, z) { // relief du nord : collines, gorge, mont enneigé, chaîne alpine
-    const d = desert(x, z), n = lisse(-820, -980, z) * lisse(260, 420, loinVille(x, z));
+    const d = desert(x, z), dv = loinVille(x, z), n = lisse(-820, -980, z) * lisse(45, 200, dv);
     let h = 8 + Bruit.fbm(x / 330, z / 330, 5, graine) * 34 + Bruit.fbm(x / 60, z / 60, 3, graine + 5) * 5;
     h += lisse(-1000, -1750, z) * lisse(420, 60, x) * 34 + lisse(-1500, -1950, z) * 16;
     h += n * (1 - Math.abs(Bruit.valeur(x / 34 + z / 90, z / 26, graine + 33))) ** 2 * .8; // congères
@@ -50,10 +55,10 @@ const Terrain = (() => {
     if (v < 1) { const k = 1 - v, ar = 1 - Math.abs(Bruit.fbm(x / 150 + tx * .35, z / 150 + tz * .35, 4, graine + 83) * 2.1), pied = lisse(0, .35, k); h += PIC.h * Math.pow(k, 1.55) * (.55 + .55 * ar * ar) * pied + PIC.h * .10 * k + 16 * pied * Bruit.fbm(x / 42, z / 42, 4, graine + 85); }
     const bord = Math.max(Math.abs(x), -z - 1536);
     if (bord > 610) { const loin = lisse(-640, -900, z), m = lisse(610, melange(1250, 1500, loin), bord), n0 = melange(Bruit.fbm(x / 420, z / 420, 5, graine + 60), Bruit.fbm(x / 520, z / 520, 4, graine + 60) * .92, loin), crete = 1 - Math.abs(n0 * 1.7), alpin = lisse(-900, -1900, z); h += m * (60 + (260 + 300 * alpin) * crete * crete * (0.45 + 0.55 * (Bruit.valeur(x / 900, z / 900, graine + 70) * 0.5 + 0.5))); }
-    const vi = 1 - lisse(195, 330, loinVille(x, z)); h = melange(h, VILLE.h, vi); // plateau de la ville
+    if (dv < 130) h = melange(solVille(x, z), h, lisse(4, 130, dv)); // la ville
     const pont = 1 - lisse(40, 190, Math.hypot(x + 440, Math.max(0, Math.abs(z + 825) - 150))); h = melange(h, 15, pont); // les deux rives sont à la même hauteur au droit du pont
     // La gorge : rivière gelée entre deux falaises
-    const ouvert = 1 - lisse(20, 185, x + (z + 826) ** 2 / 90 + Bruit.fbm(z / 40, x / 40, 2, 12) * 40), zc = -826 + 26 * Math.sin(x / 150 + 2.9), e = Math.abs(z - zc) + Bruit.fbm(x / 38, z / 38, 4, graine + 95) * 30;
+    const ouvert = 1 - lisse(0, 150, x + (z + 826) ** 2 / 90 + Bruit.fbm(z / 40, x / 40, 2, 12) * 40), zc = -826 + 26 * Math.sin(x / 150 + 2.9), e = Math.abs(z - zc) + Bruit.fbm(x / 38, z / 38, 4, graine + 95) * 30;
     if (ouvert > 0 && e < 140) { const c = 1 - lisse(58, 112, e); h = melange(h, melange(h, GLACE - 5 + Bruit.fbm(x / 25, z / 25, 3, graine + 96) * 5, c), ouvert); }
     return e < 170 && x < 200 ? Math.max(h, GLACE) : h;
   }
@@ -68,11 +73,11 @@ const Terrain = (() => {
     const G = 2 * demi / maille + 1, dz = nord / maille; // carte d'origine, calculée exactement comme avant
     // 1. Hauteur des routes. Chaque route rejoint en douceur la hauteur de celles qui sont prioritaires.
     Routes.circuit.poserSurRelief(ancien);
-    for (const r of Routes.liste) { if (r === Rc) continue; const t = r.t; t.poserSurRelief(naturel);
+    for (const r of Routes.liste) { if (r === Rc) continue; const t = r.t; t.poserSurRelief(naturel); if (r.rue) for (let i = 0; i < t.N; i++) t.y[i] = naturel(t.x[i], t.z[i]);
       if (r === Rn) for (let i = 0; i < t.N; i++) { const s = i * t.pas, a = PONT.s0 - 8, b = PONT.s1 + 8, k = (s - a) / (b - a), ya = 15, dehors = Math.max(a - s, s - b); const yp = ya + (k > 0 && k < 1 ? 2.2 * Math.sin(k * Math.PI) ** 2 : 0); t.y[i] = melange(yp, t.y[i], lisse(0, 110, dehors)); }
       const y = Float32Array.from(t.y);
       if (!r.rue) for (let p = 0; p < 4; p++) { const c = Float32Array.from(y); for (let i = 0; i < t.N; i++) { let q = 0; for (let k = -12; k <= 12; k++) q += c[t.m(i + k)]; const s = i * t.pas; y[i] = r === Rn ? melange(c[i], q / 25, lisse(8, 90, Math.max(PONT.s0 - s, s - PONT.s1))) : q / 25; } }
-      t.y.set(y); for (let i = 0; i < t.N; i++) { let q = null; for (const o of Routes.liste) if (o.rang < r.rang && (!r.rue || !o.rue)) { const p = o.t.situer(t.x[i], t.z[i], -1); if (!q || p.distance < q.distance) q = p; } if (q) y[i] = melange(q.y, t.y[i], lisse(r.rue ? 6 : 17, r.rue ? 22 : 95, q.distance)); }
+      t.y.set(y); for (let i = 0; i < t.N; i++) { let q = null; for (const o of Routes.liste) if (o.rang < r.rang) { const p = o.t.situer(t.x[i], t.z[i], -1); if (!q || p.distance - o.W < q.distance - q.W) { q = p; q.W = o.W; } } if (q) y[i] = melange(q.y, t.y[i], lisse(r.rue ? q.W : 17, r.rue ? q.W + 20 : 95, q.distance)); }
       t.y.set(y); }
     // 2. Le relief d'origine, puis l'extension.
     const plusProche = (r, R, dist, idx) => { const t = r.t; for (let i = 0; i < t.N; i++) { const cx = Math.round((t.x[i] - X0) / maille), cz = Math.round((t.z[i] - Z0) / maille); for (let a = -R; a <= R; a++) for (let b = -R; b <= R; b++) { const gx = cx + a, gz = cz + b; if (gx < 0 || gz < 0 || gx >= GX || gz >= GZ) continue; const d = Math.hypot(gx * maille + X0 - t.x[i], gz * maille + Z0 - t.z[i]), k = gz * GX + gx; if (d < dist[k]) { dist[k] = d; idx[k] = i; } } } };
@@ -86,7 +91,7 @@ const Terrain = (() => {
     const di = new Float32Array(GX * GZ), ii = new Int32Array(GX * GZ);
     for (const r of [...Routes.liste].reverse()) { if (r === Rc) continue; di.fill(1e9); ii.fill(-1); plusProche(r, r.rue ? 6 : 18, di, ii);
       for (let k = 0; k < di.length; k++) { if (ii[k] < 0) continue; const x = (k % GX) * maille + X0, z = Math.floor(k / GX) * maille + Z0, p = Routes.local(r, ii[k], x, z); proche[k] = Math.min(proche[k], p.distance);
-        const pont = surPont(r, p.s, -3), vi = ville(x, z), a = melange(11, r.W + 1.5, vi), b = melange(melange(64, 30, lisse(60, 10, Math.max(PONT.s0 - p.s, p.s - PONT.s1) + (r === Rn ? 0 : 1e4))), r.W + 5, vi); if (pont) continue;
+        const pont = surPont(r, p.s, -3), vi = ville(x, z), a = melange(11, r.W + r.LT - .6, vi), b = melange(melange(64, 30, lisse(60, 10, Math.max(PONT.s0 - p.s, p.s - PONT.s1) + (r === Rn ? 0 : 1e4))), r.W + r.LT + 3.4, vi); if (pont) continue;
         const f = 1 - lisse(a, b, p.distance), garde = lisse(8, 14, cirque[k]); grille[k] = melange(grille[k], p.y - .3, f * garde); } }
     // 4. Sous le pont, le terrain ne dépasse jamais du tablier.
     for (let gz = 0; gz < GZ; gz++) for (let gx = 0; gx < GX; gx++) { const x = gx * maille + X0, z = gz * maille + Z0; if (Math.abs(x + 438) > 24 || z > -690 || z < -965) continue; const p = Routes.nord.situer(x, z, -1); if (surPont(Rn, p.s, -2) && Math.abs(p.d) < 16) { const k = gz * GX + gx; grille[k] = Math.min(grille[k], p.y - 2.2 - 3.5 * lisse(0, 14, Math.min(p.s - PONT.s0, PONT.s1 - p.s))); } }
@@ -109,11 +114,12 @@ const Terrain = (() => {
   // Hauteur sous une roue, route comprise. « y » (facultatif) : altitude actuelle, pour distinguer dessus et dessous du pont.
   function sol(x, z, y) {
     const p = Routes.situer(x, z), r = p.r, d = Math.abs(p.d), bord = r.W + .9, talus = r.W + 3;
-    if (surPont(r, p.s) && d < PONT.demi) return y !== undefined && y < p.y - 4 ? relief(x, z) : p.y + (d > r.W + .45 ? .16 : 0);
-    if (z < -1040 && z > -1140 && Ville.dalle(x, z)) return VILLE.h + .15;
-    if (p.distance > r.W + 7.5 || p.bord >= 3) return relief(x, z);
+    if (surPont(r, p.s)) return d >= PONT.demi || (y !== undefined && y < p.y - 4) ? relief(x, z) : p.y + (d > r.W + .45 ? .16 : 0); // au-dessous du tablier, ou à côté : le vrai terrain
+    if (y !== undefined && surPont(r, p.s, 14) && y < p.y - 5) return relief(x, z);
+    if (z < -790 && z > -1460 && x > 120) { const h = Ville.dalle(x, z); if (h !== null) return h; }
+    if (p.distance > r.W + 7.5 || p.bord >= Math.max(3, r.LT + .5)) return relief(x, z);
     if (z < -780) { const vi = ville(x, z);
-      if (vi > .5) { let h = 0; if (p.bord <= 0) { for (const q of RALENTIS) if (q.r === r) h = Math.max(h, .085 * (1 - lisse(.5, 1.7, Math.abs(p.s - q.s)))); return p.y + h; } return p.bord < 2.5 ? p.y + .15 * lisse(0, .22, p.bord) : melange(p.y + .15, relief(x, z), lisse(2.5, 3, p.bord)); }
+      if (vi > .5) { let h = 0; if (p.bord <= 0) { for (const q of RALENTIS) if (q.r === r) h = Math.max(h, .085 * (1 - lisse(.5, 1.7, Math.abs(p.s - q.s)))); return p.y + h; } return p.bord < r.LT ? p.y + .15 * lisse(0, .22, p.bord) : melange(p.y + .15, relief(x, z), lisse(r.LT, r.LT + .5, p.bord)); }
       if (p.bord > .35) { const n = neige(x, z); if (n > .05) return melange(d <= bord ? p.y : melange(p.y, relief(x, z), borner((d - bord) / 2.1, 0, 1)), p.y, 0) + n * .16 * profilCongere(p.bord); } }
     return p.bord <= .9 ? p.y : melange(p.y, relief(x, z), (p.bord - .9) / 2.1);
   }
@@ -152,6 +158,8 @@ const Terrain = (() => {
         vec2 P = vMonde.xz; float loin = length(vMonde - cameraPosition);
         vec2 pm = ${UV("P")}; vec4 mq = texture2D(masque, pm);
         float dehors = step(0.5, max(abs(pm.x - 0.5), abs(pm.y - 0.5)));
+        // Près de la ville, le sol du dehors prolonge celui du bord, puis change peu à peu.
+        if (P.y < -760.0 && P.x > 0.0) dehors = smoothstep(0.0, 210.0, P.x - 768.0 + (texture2D(taches, P / 310.0).g - 0.5) * 160.0 * smoothstep(0.0, 60.0, P.x - 768.0));
         mq = mix(mq, vec4(smoothstep(-70.0, 90.0, P.x * 0.75 + P.y * 0.55 - 40.0), 1.0, 0.6, 1.0), dehors);
         float bio = P.y < -640.0 ? mix(texture2D(masque2, pm).r, smoothstep(-950.0, -1300.0, P.y + max(P.x - 768.0, 0.0) * 0.4), dehors) : 0.0;
         vec2 uh = P / 5.0, uf = P / 4.3, us = P / 6.5, ur = vec2(P.x * 0.75 + P.y * 0.66, vMonde.y * 1.15 + (P.x - P.y) * 0.22) / 11.0;
@@ -301,7 +309,9 @@ const Terrain = (() => {
         float peinture = bande(ae - 5.95, 0.075) * (1.0 - vil) * step(-1.2, vR2.x) + bande(d, 0.065) * step(fract(q / 12.0), 0.42) * step(6.0, vR2.z) * step(4.0, abs(vR3.y));
         if (vil > 0.5) { // passages piétons, lignes « cédez le passage », plaques d'égout et caniveau
           if (abs(vR3.y) < 1.7) peinture = step(abs(fract(d / 1.0 + 0.5) - 0.5), 0.25) * step(ae, 6.2) * smoothstep(1.7, 1.66, abs(vR3.y));
-          if (vR2.z < 6.0 && vR2.y < 1.6 && d * vR3.z > 0.0) peinture = max(peinture, bande(vR2.y - 1.1, 0.22) * step(fract(d * 1.35), 0.6));
+          if (vR2.z > 4.0 && vR2.z < 5.0 && d > 0.0 && vR2.x > 9.0 && abs(vR3.y) > 6.0) peinture = max(peinture, max(bande(d - (vR2.z - 2.15), 0.05), step(vR2.z - 2.15, d) * bande((fract(q / 5.6) - 0.5) * 5.6, 0.05)));
+          if (vR2.z > 5.0 && vR2.z < 6.0) peinture = max(peinture, bande(d, 0.055) * step(fract(q / 6.0), 0.5) * step(4.0, abs(vR3.y)) * step(1.0, vR2.x));
+          if (vR2.z < 6.0 && vR2.z > 3.5 && vR2.y < 1.6 && d * vR3.z > 0.0) peinture = max(peinture, bande(vR2.y - 1.1, 0.22) * step(fract(d * 1.35), 0.6));
           float ci = floor(q / 27.0), hp = fract(sin(ci * 91.7 + vR2.z * 7.0) * 43758.5); vec2 pp = vec2(d - (hp > 0.5 ? 1.0 : -1.0) * vR2.z * 0.36, (fract(q / 27.0) - 0.3 - 0.4 * hp) * 27.0); float rp = length(pp);
           if (rp < 0.46) { float cadre = smoothstep(0.36, 0.38, rp), grav = step(0.5, fract(pp.x * 9.0)) * step(0.5, fract(pp.y * 9.0)); col = mix(vec3(0.050, 0.047, 0.044) * (0.6 + 0.9 * grav), vec3(0.022), cadre); peinture = 0.0; }
           vec2 gr = vec2(ae - 6.22, (fract(q / 27.0) - 0.75) * 27.0); if (abs(gr.x) < 0.20 && abs(gr.y) < 0.38) { col = vec3(0.075) * step(0.42, fract(gr.y * 9.0)) + 0.008; peinture = 0.0; }
@@ -386,6 +396,8 @@ const Terrain = (() => {
   // Un ruban par route. Le circuit d'origine garde exactement sa forme ; les nouvelles routes ont en plus des congères.
   const PASSAGES = []; // passages piétons : { r, s }
   function maillageRoute(materiau) { const g = new THREE.Group(); for (const r of Routes.liste) ruban(r, materiau, g); return g; }
+  // +1 si l'on approche d'un carrefour prioritaire en avançant, -1 si l'on s'en éloigne : la ligne « cédez le passage » n'est peinte que sur la bonne voie.
+  function sensCroisement(r, i) { const t = r.t, bord = j => { let m = 99; Routes.voisines(t.x[j], t.z[j], (o, k) => { if (o.rang < r.rang) m = Math.min(m, Routes.local(o, k, t.x[j], t.z[j]).bord); }); return m; }; return bord(t.m(i + 1)) < bord(t.m(i - 1)) ? 1 : -1; }
   function ruban(r, materiau, groupe) {
     const t = r.t, N = t.N, w = r.W, orig = r.rang === 0, nL = t.ferme ? N : N - 1, T = 40;
     const C = orig ? [[-TALUS, -0.75], [-BORD, -0.03], [-W, 0], [-3, 0.02], [0, 0.03], [3, 0.02], [W, 0], [BORD, -0.03], [TALUS, -0.75]]
@@ -395,7 +407,7 @@ const Terrain = (() => {
     const cb = Array.from({ length: N }, (_, i) => { let s = 0; for (let k = -6; k <= 6; k++) s += angleCourt(t.cap[t.m(i + k + 1)] - t.cap[t.m(i + k)]); return s / 13 / t.pas; });
     const passages = PASSAGES.filter(p => p.r === r).map(p => p.s), sNeiges = Piste.S_NEIGES;
     for (let i = 0; i <= nL; i++) { const j = t.ferme ? i % N : i, s = i * t.pas, X = t.x[j], Z = t.z[j], pont = surPont(r, s) ? 1 : 0, vi = Z < -780 ? ville(X, Z) : 0, ne = neige(X, Z), des = desert(X, Z), proches = []; Routes.voisines(X, Z, (o, k) => { if (o !== r) proches.push(o); });
-      const pas = passages.length ? passages.reduce((m, p) => Math.abs(s - p) < Math.abs(m) ? s - p : m, 20) : 20, dep = r.rue ? s - t.longueur / 2 : orig ? s : r === PONT.r ? s - sNeiges : 1e3, bosse = .30 + .32 * (Bruit.valeur(s / 11, r.rang * 9, 7) * .5 + .5);
+      const pas = passages.length ? passages.reduce((m, p) => Math.abs(s - p) < Math.abs(m) ? s - p : m, 20) : 20, dep = r.rue ? sensCroisement(r, i) : orig ? s : r === PONT.r ? s - sNeiges : 1e3, bosse = .30 + .32 * (Bruit.valeur(s / 11, r.rang * 9, 7) * .5 + .5);
       for (const [d0, h, c] of C) { const lim = pont ? w + .5 : vi > .5 ? w + .06 : 99, d = borner(d0, -lim, lim), px = X - t.tz[j] * d, pz = Z + t.tx[j] * d; let tous = 20, prio = 20;
         if (proches.length) Routes.voisines(px, pz, (o, k) => { if (o === r) return; const b = Routes.local(o, k, px, pz).bord; tous = Math.min(tous, b); if (o.rang < r.rang) prio = Math.min(prio, b); });
         const cong = c ? c * bosse * ne * lisse(1.5, 6, tous) * (pont ? 0 : 1) * (1 + .3 * Bruit.valeur(px / 3.1, pz / 3.1, 6)) : 0;
@@ -429,7 +441,7 @@ const Terrain = (() => {
     }
     for (let j = 0; j < TZ; j++) for (let i = 0; i < TX; i++) {
       const k = j * TX + i, x = i * m + X0, z = j * m + Z0, g = proche[iGrille(x, z)];
-      d[k * 4] = desert(x, z) * 255; d[k * 4 + 1] = Math.max(0.12, ombre[k]) * 255; d[k * 4 + 2] = Math.min(1, foret[k]) * 255; d[k * 4 + 3] = z < -1030 && z > -1130 && Ville.dalle(x, z, 2) ? 0 : borner((g - 6) / 26, 0, 1) * 255;
+      d[k * 4] = desert(x, z) * 255; d[k * 4 + 1] = Math.max(0.12, ombre[k]) * 255; d[k * 4 + 2] = Math.min(1, foret[k]) * 255; d[k * 4 + 3] = z < -790 && z > -1460 && x > 120 && Ville.dalle(x, z, 2) !== null ? 0 : borner((g - 6) / 26, 0, 1) * 255;
     }
     const image = (d, w, h) => { const t = new THREE.DataTexture(d, w, h); t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t; };
     // Second masque : neige et ville.
@@ -439,5 +451,5 @@ const Terrain = (() => {
   function imageHauteurs() { const t = new THREE.DataTexture(grille, GX, GZ, THREE.RedFormat, THREE.FloatType); t.needsUpdate = true; return t; }
   const distanceRoute = (x, z) => proche[iGrille(x, z)], distanceCircuit = (x, z) => cirque[iGrille(x, z)];
 
-  return { X0, Z0, LX, LZ, UV, W, BORD, VILLE, GLACE, PONT, PASSAGES, RALENTIS, surPont, flaque, verglas, lireTaches, construire, suivre, relief, reliefAncien, sol, desert, neige, ville, climat, distanceRoute, distanceCircuit, materiauSol, maillageTerrain, maillageReflet, materiauRoute, maillageRoute, creerMasque, imageHauteurs, uniformes };
+  return { X0, Z0, LX, LZ, UV, W, BORD, VILLE, GLACE, PONT, PLATS, solVille, loinVille, PASSAGES, RALENTIS, surPont, flaque, verglas, lireTaches, construire, suivre, relief, reliefAncien, sol, desert, neige, ville, climat, distanceRoute, distanceCircuit, materiauSol, maillageTerrain, maillageReflet, materiauRoute, maillageRoute, creerMasque, imageHauteurs, uniformes };
 })();
