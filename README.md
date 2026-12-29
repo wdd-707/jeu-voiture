@@ -13,7 +13,7 @@ Jeu de course en monde ouvert, en 3D, jouable dans le navigateur : contre l'ordi
   - **Grand tour** (6,7 km) : toute la carte, par le Pont des Gorges, la neige et la ville.
 - Jusqu'à 4 adversaires contrôlés par l'ordinateur, sur 3 niveaux.
 - Jusqu'à 5 voitures dans une partie entre amis, par un simple lien.
-- **Valbrume**, une vraie ville : grande avenue, deux boulevards, une vingtaine de rues et ruelles, vieux quartier, commerces, lotissements, places, parc et parkings. Environ 360 voitures garées, faites avec les modèles de course.
+- **Talsint**, une vraie ville : grande avenue, deux boulevards, une vingtaine de rues et ruelles, vieux quartier, commerces, lotissements, places, parc et parkings. Environ 360 voitures garées, faites avec les modèles de course.
 - Une physique des pentes : la voiture ralentit en montée, accélère en descente et n'escalade plus les parois.
 - Une météo par région : soleil bas dans le désert, pluie et brume en forêt, neige et bourrasques dans le nord, éclaircie sur la ville.
 - Une adhérence par sol : la route enneigée, le verglas et la rivière gelée glissent plus que l'asphalte.
@@ -84,7 +84,7 @@ Chaque voiture est un rectangle rigide de 1400 kg. Un choc est une impulsion app
 | `js/bati.js` | Outil qui assemble murs, poutres et toits, et leur matériau |
 | `js/pont.js` | Le Pont des Gorges |
 | `js/menu.js` | Menus : transitions, petits sons, navigation au clavier et à la manette |
-| `js/ville.js` | Valbrume : une cinquantaine de bâtiments types, implantation par quartier, trottoirs, mobilier, voitures garées |
+| `js/ville.js` | Talsint : une cinquantaine de bâtiments types, implantation par quartier, trottoirs, mobilier, voitures garées |
 | `js/voiture.js` | Physique et suivi des tours |
 | `js/ia.js` | Adversaires |
 | `js/reseau.js` | Parties entre amis |

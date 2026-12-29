@@ -98,7 +98,7 @@ const Routes = (() => {
   const liste = [ // l'ordre donne la priorité : aux croisements, la première route garde son revêtement
     { nom: "Circuit du Grand Virage", t: circuit, W: LARGE }, { nom: "Route du Nord", t: nord, W: LARGE }, { nom: "Route des Rives", t: rive, W: LARGE }
   ];
-  // ---------- Rues de Valbrume ----------
+  // ---------- Rues de Talsint -----------
   // L'avenue (route du Nord) traverse la ville ; le boulevard la croise ; les rues forment des îlots irréguliers, reliés par des ruelles.
   // LT : largeur du trottoir. genre : boulevard, rue ou ruelle.
   const rue = (nom, genre, pts) => liste.push({ nom, genre, W: { boulevard: 5.2, rue: 4.2, ruelle: 2.9 }[genre], LT: { boulevard: 3.4, rue: 2.2, ruelle: 1.1 }[genre], rue: true, t: ouverte(pts.map(p => V3(...p))) });

@@ -27,10 +27,20 @@ class Son {
     const c = this.c, t = c.currentTime, o = c.createOscillator(), g = c.createGain(); o.frequency.setValueAtTime(105, t); o.frequency.exponentialRampToValueAtTime(34, t + .16); g.gain.setValueAtTime(f * 1.1, t); g.gain.exponentialRampToValueAtTime(.001, t + .24); o.connect(g).connect(this.sortie); o.start(t); o.stop(t + .25);
     for (const [q, d, v] of [[2300, .16, .55], [3900, .42, .22], [1250, .30, .40]]) { const s = c.createBufferSource(), k = c.createBiquadFilter(), a = c.createGain(); s.buffer = this.bruit; k.type = "bandpass"; k.frequency.value = q * (.85 + Math.random() * .3); k.Q.value = 2.2; a.gain.setValueAtTime(f * f * v, t + .008); a.gain.exponentialRampToValueAtTime(.001, t + d); s.connect(k).connect(a).connect(this.sortie); s.start(t, Math.random()); s.stop(t + d + .02); }
   }
-  tic(genre) { // sons des menus : un déclic, un choix, un retour, un départ
-    if (!this.c || !this.actif) return; const c = this.c, t = c.currentTime, [f0, f1, d, v] = { survol: [1500, 1150, .035, .05], choix: [520, 900, .07, .16], retour: [620, 300, .09, .15], depart: [130, 420, .30, .34] }[genre], o = c.createOscillator(), g = c.createGain(), k = c.createBiquadFilter(); o.type = genre === "survol" ? "triangle" : "sawtooth"; k.type = "lowpass"; k.frequency.value = 2600;
-    o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + d); g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.001, t + d); o.connect(k).connect(g).connect(this.sortie); o.start(t); o.stop(t + d + .02);
-    if (genre !== "survol") { const s = c.createBufferSource(), b = c.createBiquadFilter(), a = c.createGain(); s.buffer = this.bruit; b.type = "bandpass"; b.Q.value = .8; b.frequency.setValueAtTime(genre === "retour" ? 3200 : 900, t); b.frequency.exponentialRampToValueAtTime(genre === "retour" ? 700 : 4200, t + d * 1.3); a.gain.setValueAtTime(v * .8, t); a.gain.exponentialRampToValueAtTime(.001, t + d * 1.4); s.connect(b).connect(a).connect(this.sortie); s.start(t); s.stop(t + d * 1.5); }
+  // Sons des menus, inspirés d'une palette de vitesses : un choc très bref, un peu de métal, un corps grave. Aucun son électronique tenu.
+  tic(genre) {
+    if (!this.c || !this.actif) return; const c = this.c, t0 = c.currentTime + .002, var_ = .97 + Math.random() * .06; // jamais deux fois exactement le même
+    const env = (t, v, d) => { const g = c.createGain(); g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(v, t + .0012); g.gain.exponentialRampToValueAtTime(.0001, t + d); g.connect(this.sortie); return g; };
+    const choc = (t, f, d, v, Q = 1.1) => { const s = c.createBufferSource(), k = c.createBiquadFilter(); s.buffer = this.bruit; k.type = "bandpass"; k.frequency.value = f * var_; k.Q.value = Q; s.connect(k).connect(env(t, v, d)); s.start(t, Math.random() * 1.5); s.stop(t + d + .02); };
+    const onde = (t, f0, f1, d, v) => { const o = c.createOscillator(); o.frequency.setValueAtTime(f0 * var_, t); o.frequency.exponentialRampToValueAtTime(f1 * var_, t + d * .7); o.connect(env(t, v, d)); o.start(t); o.stop(t + d + .02); };
+    const metal = (t, f, d, v) => { onde(t, f, f * .995, d, v); onde(t, f * 1.483, f * 1.476, d * .7, v * .55); onde(t, f * 2.17, f * 2.16, d * .45, v * .3); };
+    const palette = (t, f, v) => { choc(t, f, .020, v * 5); metal(t, f * .56, .055, v * .30); onde(t, 430, 150, .055, v * .55); onde(t, 170, 80, .08, v * .30); }; // un cran de palette
+    if (genre === "survol") { choc(t0, 3600, .011, .34, 1.6); onde(t0, 1250, 1050, .020, .045); }
+    else if (genre === "choix") { palette(t0, 2900, .30); choc(t0 + .034, 2100, .015, .9); onde(t0 + .034, 330, 140, .05, .12); }
+    else if (genre === "retour") { palette(t0, 1700, .26); }
+    else { // valider : cran franc, coup grave, souffle qui part
+      palette(t0, 2700, .42); palette(t0 + .052, 2000, .34); onde(t0 + .05, 118, 44, .36, .30); onde(t0 + .05, 260, 92, .20, .20);
+      const s = c.createBufferSource(), k = c.createBiquadFilter(), g = c.createGain(), t = t0 + .05; s.buffer = this.bruit; k.type = "bandpass"; k.Q.value = .7; k.frequency.setValueAtTime(420, t); k.frequency.exponentialRampToValueAtTime(3400, t + .30); g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.55, t + .16); g.gain.exponentialRampToValueAtTime(.0001, t + .46); s.connect(k).connect(g).connect(this.sortie); s.start(t, Math.random()); s.stop(t + .48); }
   }
   bip(f, d = .14) { if (!this.c) return; const t = this.c.currentTime, o = this.c.createOscillator(), g = this.c.createGain(); o.type = "triangle"; o.frequency.value = f; g.gain.setValueAtTime(.35, t); g.gain.exponentialRampToValueAtTime(.001, t + d); o.connect(g).connect(this.sortie); o.start(); o.stop(t + d); }
 }
